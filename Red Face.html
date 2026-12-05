@@ -1,0 +1,2727 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Poppy Playtime Chapter 2: First-Person Web Escape</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Cairo', sans-serif;
+            background-color: #06040b;
+            color: #f8fafc;
+        }
+
+        #stage-wrap {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: #06040b;
+        }
+
+        #threeCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+            touch-action: none;
+        }
+
+        /* طبقة التصويب ومؤشر التفاعل في منظور الشخص الأول */
+        #fp-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 18px;
+            height: 18px;
+            transform: translate(-50%, -50%);
+            border-radius: 999px;
+            border: 2px solid rgba(244, 114, 182, 0.85);
+            box-shadow: 0 0 12px rgba(244, 114, 182, 0.7), inset 0 0 6px rgba(56, 189, 248, 0.7);
+            transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+        }
+
+        #crosshair.ready {
+            transform: translate(-50%, -50%) scale(1.45);
+            border-color: #fde047;
+            background: rgba(253, 224, 71, 0.18);
+        }
+
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 4px;
+            height: 4px;
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            background: #ffffff;
+        }
+
+        /* نبض خطر اقتراب Mommy Long Legs */
+        #threat-vignette {
+            position: absolute;
+            inset: 0;
+            z-index: 3;
+            pointer-events: none;
+            opacity: 0;
+            box-shadow: inset 0 0 110px rgba(244, 63, 94, 0.88), inset 0 0 36px rgba(236, 72, 153, 0.55);
+            transition: opacity 0.12s ease;
+        }
+
+        @keyframes pulseDanger {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.03); }
+        }
+
+        .danger-pulse-anim {
+            animation: pulseDanger 0.5s infinite ease-in-out;
+        }
+
+        @keyframes staminaExhaustedPulse {
+            0%, 100% { box-shadow: 0 0 12px rgba(244, 63, 94, 0.45); border-color: rgba(244, 63, 94, 0.85); }
+            50% { box-shadow: 0 0 24px rgba(244, 63, 94, 0.92); border-color: #fda4af; }
+        }
+
+        .stamina-exhausted-box {
+            animation: staminaExhaustedPulse 0.45s infinite ease-in-out;
+        }
+
+        @keyframes camHitShake {
+            0%, 100% { transform: translate(0, 0); }
+            20% { transform: translate(-8px, 6px); }
+            40% { transform: translate(8px, -6px); }
+            60% { transform: translate(-6px, -4px); }
+            80% { transform: translate(6px, 4px); }
+        }
+
+        .shake-fx {
+            animation: camHitShake 0.35s ease-in-out;
+        }
+
+        .glass-ui {
+            background: rgba(15, 10, 26, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(244, 114, 182, 0.28);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+        }
+
+        .neon-btn {
+            background: linear-gradient(135deg, #ec4899 0%, #db2777 52%, #7c3aed 100%);
+            box-shadow: 0 0 26px rgba(236, 72, 153, 0.48);
+            transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+        }
+
+        .neon-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 36px rgba(236, 72, 153, 0.75);
+            filter: brightness(1.07);
+        }
+
+        .neon-btn:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        .ctrl-pad-btn {
+            background: rgba(18, 12, 32, 0.82);
+            border: 1.5px solid rgba(244, 114, 182, 0.4);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+            transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+        }
+
+        .ctrl-pad-btn:active, .ctrl-pad-btn.active {
+            transform: scale(0.92);
+            background: rgba(236, 72, 153, 0.28);
+            border-color: #f472b6;
+        }
+
+        .opt-pill {
+            background: rgba(15, 23, 42, 0.85);
+            border: 1.5px solid rgba(148, 163, 184, 0.25);
+            color: #cbd5e1;
+            transition: all 0.14s ease;
+        }
+
+        .opt-pill:hover {
+            border-color: rgba(244, 114, 182, 0.6);
+            color: #ffffff;
+        }
+
+        .opt-pill.selected {
+            background: linear-gradient(135deg, rgba(236, 72, 153, 0.35), rgba(124, 58, 237, 0.35));
+            border-color: #f472b6;
+            color: #ffffff;
+            box-shadow: 0 0 18px rgba(236, 72, 153, 0.38);
+        }
+    </style>
+</head>
+<body>
+    <div id="stage-wrap">
+        <!-- مشهد Three.js ثلاثي الأبعاد -->
+        <canvas id="threeCanvas"></canvas>
+
+        <!-- طبقة التصويب ومؤشر التفاعل -->
+        <div id="fp-overlay">
+            <div id="crosshair"></div>
+            <div id="interact-prompt" class="hidden fixed bottom-44 sm:bottom-36 left-1/2 -translate-x-1/2 glass-ui rounded-2xl px-5 py-2.5 border-amber-300/70 text-amber-200 font-black text-sm sm:text-base shadow-xl">
+                اضغط [E] لتشغيل المحطة
+            </div>
+        </div>
+
+        <!-- شريط الطاقة (Stamina Bar) للركض في أسفل منتصف الشاشة -->
+        <div id="stamina-hud-panel" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[88%] max-w-sm pointer-events-none">
+            <div id="stamina-card" class="glass-ui rounded-2xl px-4 py-2.5 border-emerald-400/40 transition-all duration-150">
+                <div class="flex items-center justify-between text-xs font-black mb-1.5">
+                    <span class="text-slate-100 flex items-center gap-1.5">
+                        <span>⚡</span>
+                        <span>الطاقة (الركض - Shift)</span>
+                    </span>
+                    <div class="flex items-center gap-2">
+                        <span id="stamina-state-badge" class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                            جاهز للركض
+                        </span>
+                        <span id="stamina-pct-text" class="text-emerald-300 font-black tabular-nums">100%</span>
+                    </div>
+                </div>
+                <div class="w-full h-3 bg-slate-950/90 rounded-full overflow-hidden border border-slate-700/80 p-0.5">
+                    <div id="stamina-fill-bar" class="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-75" style="width: 100%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- تأثير خطر اقتراب Mommy Long Legs -->
+        <div id="threat-vignette"></div>
+
+        <!-- شريط المعلومات العلوي (HUD) -->
+        <header id="hud-top" class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none max-w-7xl mx-auto">
+            <!-- اليمين: المفاتيح 0/4 + مستوى الصعوبة + عداد الخطر -->
+            <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+                <div class="glass-ui rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
+                    <span class="text-xl">🔑</span>
+                    <div>
+                        <div class="text-[10px] text-pink-200/80 font-bold leading-none">المفاتيح (0/4)</div>
+                        <div class="flex items-center gap-2 mt-1">
+                            <span id="hud-keys" class="text-sm sm:text-base font-black text-amber-300">0 / 4</span>
+                            <div id="hud-key-leds" class="flex gap-1">
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-700 border border-slate-500"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-700 border border-slate-500"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-700 border border-slate-500"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-700 border border-slate-500"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="btn-hud-difficulty-badge" type="button" class="glass-ui rounded-2xl px-3 py-2 text-right cursor-pointer hover:border-pink-400/60 transition" title="تغيير مستوى الصعوبة">
+                    <div class="text-[10px] text-slate-400 leading-none">الصعوبة</div>
+                    <div id="hud-difficulty-readout" class="text-xs sm:text-sm font-black text-amber-300 mt-0.5">متوسط</div>
+                </button>
+
+                <div id="threat-box" class="glass-ui rounded-2xl px-3.5 py-2 min-w-[165px]">
+                    <div class="flex items-center justify-between text-[11px] font-extrabold mb-1">
+                        <span class="text-rose-300 flex items-center gap-1">
+                            <span>🕷️</span>
+                            <span>خطر Mommy</span>
+                        </span>
+                        <span id="hud-threat-pct" class="text-rose-400 font-black">15%</span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-rose-500/30">
+                        <div id="hud-threat-bar" class="h-full bg-gradient-to-r from-amber-400 via-pink-500 to-rose-600 transition-all duration-150" style="width: 15%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- الوسط: الهدف الحالي ورسائل التوجيه -->
+            <div class="order-3 xl:order-2 w-full xl:w-auto flex justify-center">
+                <div class="glass-ui rounded-2xl px-4 py-1.5 text-center border-pink-400/35 max-w-xl">
+                    <span id="hud-objective" class="text-xs sm:text-sm font-extrabold text-pink-100">
+                        استكشف المصنع بالمصباح، اجمع 4 مفاتيح، وتجنّب خيوط العنكبوت!
+                    </span>
+                </div>
+            </div>
+
+            <!-- اليسار: المؤقت، عداد الفريمات، الصوت، الإعدادات، الإيقاف المؤقت، وإعادة التشغيل -->
+            <div class="flex items-center gap-2 pointer-events-auto order-2 xl:order-3">
+                <div class="glass-ui rounded-2xl px-3 py-2 text-center hidden sm:block">
+                    <div class="text-[10px] text-slate-400 leading-none">الوقت</div>
+                    <div id="hud-time" class="text-sm font-black text-cyan-300 mt-0.5">00:00</div>
+                </div>
+
+                <button id="btn-hud-fps-badge" type="button" class="glass-ui rounded-2xl px-3 py-2 text-center cursor-pointer hover:border-pink-400/60 transition" title="عرض وتغيير إعدادات الفريمات والدقة">
+                    <div class="text-[10px] text-pink-200/80 leading-none">الفريمات / الدقة</div>
+                    <div id="hud-fps-readout" class="text-xs sm:text-sm font-black text-emerald-300 mt-0.5">60/60 FPS • متوسطة</div>
+                </button>
+
+                <button id="btn-sound" type="button" class="glass-ui rounded-2xl p-2.5 text-pink-300 hover:text-white transition cursor-pointer" title="تشغيل/كتم الصوت">
+                    🔊
+                </button>
+
+                <button id="btn-settings-top" type="button" class="glass-ui rounded-2xl px-3 py-2 text-xs font-black text-pink-200 hover:bg-pink-500/20 transition cursor-pointer flex items-center gap-1" title="إعدادات الصعوبة والفريمات والدقة">
+                    <span>⚙️</span>
+                    <span class="hidden sm:inline">الإعدادات</span>
+                </button>
+
+                <button id="btn-pause" type="button" class="glass-ui rounded-2xl px-3 py-2 text-xs font-black text-cyan-200 hover:bg-pink-500/20 transition cursor-pointer flex items-center gap-1" title="إيقاف مؤقت">
+                    <span>⏸️</span>
+                    <span class="hidden sm:inline">إيقاف</span>
+                </button>
+
+                <button id="btn-restart-top" type="button" class="glass-ui rounded-2xl px-3 py-2 text-xs font-black text-amber-300 hover:bg-pink-500/20 transition cursor-pointer flex items-center gap-1" title="إعادة اللعب">
+                    <span>🔄</span>
+                    <span class="hidden sm:inline">إعادة</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- أزرار التحكم باللمس للموبايل والتابلت -->
+        <div id="touch-ui" class="fixed bottom-24 left-4 right-4 z-20 flex items-end justify-between pointer-events-none lg:hidden">
+            <div class="grid grid-cols-3 gap-1.5 w-36 h-36 pointer-events-auto">
+                <div></div>
+                <button id="touch-fwd" type="button" class="ctrl-pad-btn rounded-xl flex items-center justify-center text-pink-200 text-lg font-black">▲</button>
+                <div></div>
+                <button id="touch-left" type="button" class="ctrl-pad-btn rounded-xl flex items-center justify-center text-pink-200 text-lg font-black">◀</button>
+                <div class="rounded-xl bg-slate-950/50 border border-slate-800 flex items-center justify-center text-[10px] text-slate-500">حركة</div>
+                <button id="touch-right" type="button" class="ctrl-pad-btn rounded-xl flex items-center justify-center text-pink-200 text-lg font-black">▶</button>
+                <div></div>
+                <button id="touch-back" type="button" class="ctrl-pad-btn rounded-xl flex items-center justify-center text-pink-200 text-lg font-black">▼</button>
+                <div></div>
+            </div>
+
+            <div class="flex flex-col gap-2 pointer-events-auto">
+                <button id="touch-sprint" type="button" class="ctrl-pad-btn px-4 py-3 rounded-2xl text-xs font-black text-emerald-300 border-emerald-400/50 flex items-center gap-1.5">
+                    <span>⚡</span>
+                    <span>ركض سريع (Shift)</span>
+                </button>
+                <button id="touch-beam" type="button" class="ctrl-pad-btn px-4 py-3 rounded-2xl text-xs font-black text-sky-300 border-sky-400/50 flex items-center gap-1.5">
+                    <span>🔦</span>
+                    <span>شعاع الخيوط (F / Click)</span>
+                </button>
+                <button id="touch-act" type="button" class="neon-btn px-4 py-3 rounded-2xl text-xs font-black text-white flex items-center gap-1.5">
+                    <span>🎮</span>
+                    <span>تشغيل المحطة (E)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- نافذة التحديات المصغرة داخل المشهد (4 محطات Chapter 2) -->
+        <div id="challenge-modal" class="hidden fixed inset-0 z-30 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+            <div class="glass-ui rounded-3xl w-full max-w-md p-5 sm:p-6 border-pink-500/45">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <span id="ch-badge" class="inline-block text-[11px] font-black px-2.5 py-0.5 rounded-full bg-pink-500/20 text-pink-300 border border-pink-400/40 mb-1">
+                            محطة Chapter 2
+                        </span>
+                        <h3 id="ch-title" class="text-xl sm:text-2xl font-black text-white">Musical Memory</h3>
+                    </div>
+                    <button id="ch-close" type="button" class="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-rose-500/30 text-slate-300 hover:text-white font-bold flex items-center justify-center cursor-pointer transition">
+                        ✕
+                    </button>
+                </div>
+
+                <p id="ch-desc" class="text-xs sm:text-sm text-slate-300 mb-4 leading-relaxed"></p>
+                <div id="ch-stage" class="min-h-[215px] flex flex-col items-center justify-center"></div>
+                <div id="ch-feedback" class="mt-4 text-center text-xs font-extrabold text-amber-300 min-h-[20px]"></div>
+            </div>
+        </div>
+
+        <!-- قائمة الإيقاف المؤقت -->
+        <div id="pause-overlay" class="hidden fixed inset-0 z-30 bg-[#06040b]/82 backdrop-blur-md flex items-center justify-center p-4">
+            <div class="glass-ui rounded-3xl w-full max-w-sm p-6 text-center border-pink-500/40">
+                <div class="text-4xl mb-2">⏸️</div>
+                <h2 class="text-2xl font-black text-white mb-2">اللعبة متوقفة مؤقتاً</h2>
+                <p class="text-xs sm:text-sm text-slate-300 mb-5">Mommy Long Legs تنتظر في الظلام... هل أنت مستعد للمتابعة؟</p>
+                <div class="flex flex-col gap-2.5">
+                    <button id="btn-resume" type="button" class="neon-btn w-full py-3 rounded-2xl text-white font-black text-base cursor-pointer">
+                        متابعة اللعب ▶️
+                    </button>
+                    <button id="btn-pause-settings" type="button" class="w-full py-3 rounded-2xl bg-pink-950/60 hover:bg-pink-900/70 border border-pink-500/40 text-pink-200 font-extrabold text-sm cursor-pointer transition">
+                        ⚙️ إعدادات الصعوبة والفريمات والدقة (4K)
+                    </button>
+                    <button id="btn-pause-restart" type="button" class="w-full py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-sm cursor-pointer transition">
+                        إعادة التشغيل من البداية 🔄
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- نافذة الإعدادات (الصعوبة + الفريمات 30/60/90/120 + الدقة منخفضة/متوسطة/عالية/4K) -->
+        <div id="settings-overlay" class="hidden fixed inset-0 z-40 bg-[#06040b]/88 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+            <div class="glass-ui rounded-3xl w-full max-w-2xl p-6 sm:p-7 border-pink-500/45 my-auto">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-2xl">⚙️</span>
+                        <div class="text-right">
+                            <h2 class="text-xl sm:text-2xl font-black text-white leading-tight">إعدادات الصعوبة والأداء والدقة (حتى 4K)</h2>
+                            <p class="text-[11px] text-pink-200/80">تُطبّق التغييرات فوراً وتُحفظ تلقائياً في المتصفح</p>
+                        </div>
+                    </div>
+                    <button id="btn-settings-close" type="button" class="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-rose-500/30 text-slate-300 hover:text-white font-bold flex items-center justify-center cursor-pointer transition">
+                        ✕
+                    </button>
+                </div>
+
+                <!-- قسم 0: مستوى الصعوبة (سهل / متوسط / صعب) -->
+                <div class="mb-5 text-right">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-sm font-black text-pink-300 flex items-center gap-1.5">
+                            <span>🎯</span>
+                            <span>مستوى الصعوبة</span>
+                        </label>
+                        <span id="settings-difficulty-hint" class="text-[11px] font-bold text-slate-400">توازن قياسي للسرعة والخطر والطاقة</span>
+                    </div>
+                    <div id="settings-difficulty-grid" class="grid grid-cols-3 gap-2">
+                        <button type="button" data-diff="easy" class="opt-pill diff-btn rounded-2xl py-2.5 px-2 text-center cursor-pointer">
+                            <div class="text-sm font-black text-emerald-300">سهل</div>
+                            <div class="text-[10px] opacity-80">مطارد أبطأ + طاقة أسرع</div>
+                        </button>
+                        <button type="button" data-diff="medium" class="opt-pill diff-btn selected rounded-2xl py-2.5 px-2 text-center cursor-pointer">
+                            <div class="text-sm font-black text-amber-300">متوسط</div>
+                            <div class="text-[10px] opacity-80">تجربة متوازنة</div>
+                        </button>
+                        <button type="button" data-diff="hard" class="opt-pill diff-btn rounded-2xl py-2.5 px-2 text-center cursor-pointer">
+                            <div class="text-sm font-black text-rose-400">صعب</div>
+                            <div class="text-[10px] opacity-80">مطارد أسرع + خطر أعلى</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- قسم 1: معدل الإطارات (FPS Cap) -->
+                <div class="mb-5 text-right">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-sm font-black text-sky-300 flex items-center gap-1.5">
+                            <span>🎞️</span>
+                            <span>معدل الإطارات (FPS)</span>
+                        </label>
+                        <span id="settings-fps-hint" class="text-[11px] font-bold text-slate-400">الحد الأقصى: 60 فريم/ثانية</span>
+                    </div>
+                    <div id="fps-options-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button type="button" data-fps="30" class="opt-pill rounded-2xl py-3 px-2 text-center cursor-pointer">
+                            <div class="text-base font-black">30 فريم</div>
+                            <div class="text-[10px] opacity-75">توفير البطارية</div>
+                        </button>
+                        <button type="button" data-fps="60" class="opt-pill selected rounded-2xl py-3 px-2 text-center cursor-pointer">
+                            <div class="text-base font-black">60 فريم</div>
+                            <div class="text-[10px] opacity-75">متوازن وقياسي</div>
+                        </button>
+                        <button type="button" data-fps="90" class="opt-pill rounded-2xl py-3 px-2 text-center cursor-pointer">
+                            <div class="text-base font-black">90 فريم</div>
+                            <div class="text-[10px] opacity-75">سلاسة عالية</div>
+                        </button>
+                        <button type="button" data-fps="120" class="opt-pill rounded-2xl py-3 px-2 text-center cursor-pointer">
+                            <div class="text-base font-black">120 فريم</div>
+                            <div class="text-[10px] opacity-75">أقصى استجابة</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- قسم 2: إعدادات الدقة والجودة الرسومية (منخفضة / متوسطة / عالية / 4K) -->
+                <div class="mb-6 text-right">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-sm font-black text-amber-300 flex items-center gap-1.5">
+                            <span>🖥️</span>
+                            <span>إعدادات الدقة والجودة</span>
+                        </label>
+                        <span id="settings-quality-hint" class="text-[11px] font-bold text-slate-400">دقة 100% + ظلال ناعمة</span>
+                    </div>
+                    <div id="quality-options-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                        <button type="button" data-quality="low" class="opt-pill rounded-2xl p-3 text-right cursor-pointer">
+                            <div class="text-sm font-black text-emerald-300 mb-0.5">دقة منخفضة</div>
+                            <div class="text-[11px] text-slate-300 leading-snug">دقة 65%، بدون ظلال، للأجهزة الضعيفة.</div>
+                        </button>
+                        <button type="button" data-quality="medium" class="opt-pill selected rounded-2xl p-3 text-right cursor-pointer">
+                            <div class="text-sm font-black text-sky-300 mb-0.5">دقة متوسطة</div>
+                            <div class="text-[11px] text-slate-300 leading-snug">دقة 100%، ظلال ناعمة (1024px).</div>
+                        </button>
+                        <button type="button" data-quality="high" class="opt-pill rounded-2xl p-3 text-right cursor-pointer">
+                            <div class="text-sm font-black text-pink-300 mb-0.5">دقة عالية</div>
+                            <div class="text-[11px] text-slate-300 leading-snug">دقة كاملة، ظلال فائقة (2048px)، غبار وخيوط.</div>
+                        </button>
+                        <button type="button" data-quality="4k" class="opt-pill rounded-2xl p-3 text-right cursor-pointer">
+                            <div class="text-sm font-black text-amber-300 mb-0.5">دقة 4K</div>
+                            <div class="text-[11px] text-slate-300 leading-snug">حتى 3840×2160، ظلال 2048px، وضوح فائق.</div>
+                        </button>
+                    </div>
+                </div>
+
+                <button id="btn-settings-done" type="button" class="neon-btn w-full py-3.5 rounded-2xl text-white font-black text-base cursor-pointer">
+                    حفظ وتطبيق الإعدادات ✅
+                </button>
+            </div>
+        </div>
+
+        <!-- شاشة البداية (منظور الشخص الأول) -->
+        <div id="title-overlay" class="fixed inset-0 z-30 bg-[#06040b]/88 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+            <div class="glass-ui rounded-3xl w-full max-w-2xl p-6 sm:p-8 text-center border-pink-500/45 my-auto">
+                <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-pink-500/15 border border-pink-400/40 text-pink-300 text-xs font-black mb-3">
+                    <span>🕷️</span>
+                    <span>THREE.JS 3D FIRST-PERSON HORROR • UP TO 4K</span>
+                </div>
+
+                <h1 class="text-2xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-pink-400 via-rose-300 to-sky-400 mb-2 leading-tight">
+                    Poppy Playtime Chapter 2: First-Person Web Escape
+                </h1>
+                <p class="text-slate-300 text-xs sm:text-sm max-w-xl mx-auto mb-4 leading-relaxed">
+                    تجربة رعب وهروب كاملة من <strong class="text-sky-300">منظور الشخص الأول</strong> داخل مصنع ألعاب مظلم مليء بخيوط العنكبوت وصناديق الألعاب والأعمدة. اجمع <strong class="text-amber-300">المفاتيح الـ 4</strong> لفتح بوابة الخروج قبل أن تصل إليك <strong class="text-rose-400">Mommy Long Legs</strong> ذات الأذرع الوردية الطويلة.
+                </p>
+
+                <!-- اختيار مستوى الصعوبة مباشرة في شاشة البداية -->
+                <div class="mb-5 max-w-md mx-auto">
+                    <div class="text-xs font-black text-pink-200 mb-2">اختر مستوى الصعوبة قبل البدء:</div>
+                    <div id="title-difficulty-grid" class="grid grid-cols-3 gap-2">
+                        <button type="button" data-diff="easy" class="opt-pill diff-btn rounded-2xl py-2.5 px-2 text-center cursor-pointer">
+                            <div class="text-sm font-black text-emerald-300">سهل</div>
+                            <div class="text-[10px] opacity-80">مطارد أبطأ • طاقة أسرع</div>
+                        </button>
+                        <button type="button" data-diff="medium" class="opt-pill diff-btn selected rounded-2xl py-2.5 px-2 text-center cursor-pointer">
+                            <div class="text-sm font-black text-amber-300">متوسط</div>
+                            <div class="text-[10px] opacity-80">تحدٍ متوازن</div>
+                        </button>
+                        <button type="button" data-diff="hard" class="opt-pill diff-btn rounded-2xl py-2.5 px-2 text-center cursor-pointer">
+                            <div class="text-sm font-black text-rose-400">صعب</div>
+                            <div class="text-[10px] opacity-80">مطارد أسرع • خطر أعلى</div>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-right mb-6 text-xs">
+                    <div class="bg-slate-900/85 border border-sky-500/30 rounded-2xl p-3">
+                        <div class="font-black text-sky-300 mb-1">🕹️ الحركة والركض (Stamina)</div>
+                        <p class="text-slate-300 leading-relaxed">
+                            <span class="text-white font-bold">WASD / الأسهم</span> للحركة، و<span class="text-emerald-300 font-bold">Shift</span> للركض؛ إذا نفدت الطاقة تأخذ <span class="text-rose-300 font-bold">استراحة ثانية</span> ثم يعاد شحنها.
+                        </p>
+                    </div>
+                    <div class="bg-slate-900/85 border border-pink-500/30 rounded-2xl p-3">
+                        <div class="font-black text-pink-300 mb-1">⚡ شعاع GrabPack والمصباح</div>
+                        <p class="text-slate-300 leading-relaxed">
+                            مصباح يدوي مدمج + شعاع مزدوج (أزرق/وردي) بـ <span class="text-white font-bold">F أو النقر</span> لقطع الخيوط وتنشيط المحطات القريبة.
+                        </p>
+                    </div>
+                    <div class="bg-slate-900/85 border border-amber-500/30 rounded-2xl p-3">
+                        <div class="font-black text-amber-300 mb-1">🔑 4 محطات Chapter 2</div>
+                        <p class="text-slate-300 leading-relaxed">
+                            اقترب من المحطات واضغط <span class="text-white font-bold">E</span> لخوض تحديات Musical Memory و Whack-a-Wuggy و Statues و Web Relay.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+                    <button id="btn-start-fp" type="button" class="neon-btn w-full sm:w-auto px-9 py-4 rounded-2xl text-white font-black text-base sm:text-lg cursor-pointer">
+                        ابدأ اللعب (منظور الشخص الأول) 🔦🕸️
+                    </button>
+                    <button id="btn-title-settings" type="button" class="w-full sm:w-auto px-6 py-4 rounded-2xl bg-slate-900/90 hover:bg-pink-950/60 border border-pink-400/40 text-pink-200 font-black text-sm sm:text-base cursor-pointer transition flex items-center justify-center gap-2">
+                        <span>⚙️</span>
+                        <span>الإعدادات (4K • الفريمات • الصعوبة)</span>
+                    </button>
+                </div>
+
+                <div id="engine-status-msg" class="hidden mt-4 text-xs font-bold text-rose-300 bg-rose-950/50 border border-rose-500/40 rounded-xl p-2.5"></div>
+            </div>
+        </div>
+
+        <!-- شاشة الفوز أو الخسارة -->
+        <div id="gameover-overlay" class="hidden fixed inset-0 z-30 bg-[#06040b]/88 backdrop-blur-md flex items-center justify-center p-4">
+            <div class="glass-ui rounded-3xl w-full max-w-md p-6 sm:p-7 text-center border-pink-500/45">
+                <div id="end-badge-icon" class="text-5xl mb-2">🕸️</div>
+                <h2 id="end-heading" class="text-3xl font-black text-rose-400 mb-1.5">أمسكت بك Mommy Long Legs!</h2>
+                <p id="end-desc" class="text-xs sm:text-sm text-slate-300 mb-5 leading-relaxed"></p>
+
+                <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-4 mb-6 grid grid-cols-3 gap-2 text-center">
+                    <div>
+                        <div class="text-[11px] text-slate-400">المفاتيح</div>
+                        <div id="end-stat-keys" class="text-lg font-black text-amber-300">0 / 4</div>
+                    </div>
+                    <div class="border-x border-slate-800">
+                        <div class="text-[11px] text-slate-400">الوقت</div>
+                        <div id="end-stat-time" class="text-lg font-black text-cyan-300">00:00</div>
+                    </div>
+                    <div>
+                        <div class="text-[11px] text-slate-400">الخطر</div>
+                        <div id="end-stat-threat" class="text-lg font-black text-rose-400">100%</div>
+                    </div>
+                </div>
+
+                <button id="btn-end-retry" type="button" class="neon-btn w-full py-3.5 rounded-2xl text-white font-black text-lg cursor-pointer">
+                    إعادة اللعب 🔄
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.addEventListener('DOMContentLoaded', () => {
+            const statusMsgEl = document.getElementById('engine-status-msg');
+            function showEngineWarning(msg) {
+                if (statusMsgEl) {
+                    statusMsgEl.textContent = msg;
+                    statusMsgEl.classList.remove('hidden');
+                }
+            }
+
+            if (typeof window.THREE === 'undefined') {
+                showEngineWarning('تعذّر تحميل مكتبة Three.js ثلاثية الأبعاد. تأكد من اتصالك بالإنترنت ثم أعد تحديث الصفحة.');
+                return;
+            }
+
+            try {
+                /**
+                 * ============================================================================
+                 * 1. نظام الصوت عبر Web Audio API (نبض اقتراب Mommy، إرهاق الطاقة، ألحان، فوز/خسارة)
+                 * ============================================================================
+                 */
+                class FactorySoundEngine {
+                    constructor() {
+                        this.ctx = null;
+                        this.enabled = true;
+                        this.lastBeatMs = 0;
+                    }
+
+                    unlock() {
+                        try {
+                            if (!this.ctx) {
+                                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                                if (AudioCtx) this.ctx = new AudioCtx();
+                            }
+                            if (this.ctx && this.ctx.state === 'suspended') {
+                                this.ctx.resume().catch(() => {});
+                            }
+                        } catch (_) {}
+                    }
+
+                    toggle() {
+                        this.enabled = !this.enabled;
+                        if (this.enabled) this.unlock();
+                        return this.enabled;
+                    }
+
+                    playTone(freq, duration = 0.25, type = 'sine', vol = 0.13) {
+                        if (!this.enabled || !this.ctx) return;
+                        try {
+                            const now = this.ctx.currentTime;
+                            const osc = this.ctx.createOscillator();
+                            const gain = this.ctx.createGain();
+                            osc.type = type;
+                            osc.frequency.setValueAtTime(freq, now);
+                            gain.gain.setValueAtTime(vol, now);
+                            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                            osc.connect(gain);
+                            gain.connect(this.ctx.destination);
+                            osc.start(now);
+                            osc.stop(now + duration + 0.02);
+                        } catch (_) {}
+                    }
+
+                    playBeamZap() {
+                        if (!this.enabled || !this.ctx) return;
+                        try {
+                            const now = this.ctx.currentTime;
+                            const osc = this.ctx.createOscillator();
+                            const gain = this.ctx.createGain();
+                            osc.type = 'sawtooth';
+                            osc.frequency.setValueAtTime(320, now);
+                            osc.frequency.exponentialRampToValueAtTime(920, now + 0.14);
+                            gain.gain.setValueAtTime(0.09, now);
+                            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                            osc.connect(gain);
+                            gain.connect(this.ctx.destination);
+                            osc.start(now);
+                            osc.stop(now + 0.17);
+                        } catch (_) {}
+                    }
+
+                    playWebSnag(cut = false) {
+                        if (!this.enabled || !this.ctx) return;
+                        try {
+                            const now = this.ctx.currentTime;
+                            const osc = this.ctx.createOscillator();
+                            const gain = this.ctx.createGain();
+                            osc.type = cut ? 'triangle' : 'sawtooth';
+                            osc.frequency.setValueAtTime(cut ? 540 : 170, now);
+                            osc.frequency.exponentialRampToValueAtTime(cut ? 880 : 65, now + 0.18);
+                            gain.gain.setValueAtTime(0.11, now);
+                            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                            osc.connect(gain);
+                            gain.connect(this.ctx.destination);
+                            osc.start(now);
+                            osc.stop(now + 0.21);
+                        } catch (_) {}
+                    }
+
+                    playKeyFanfare() {
+                        if (!this.enabled || !this.ctx) return;
+                        try {
+                            const now = this.ctx.currentTime;
+                            [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+                                const osc = this.ctx.createOscillator();
+                                const gain = this.ctx.createGain();
+                                osc.type = 'triangle';
+                                osc.frequency.setValueAtTime(f, now + idx * 0.065);
+                                gain.gain.setValueAtTime(0.11, now + idx * 0.065);
+                                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.065 + 0.24);
+                                osc.connect(gain);
+                                gain.connect(this.ctx.destination);
+                                osc.start(now + idx * 0.065);
+                                osc.stop(now + idx * 0.065 + 0.26);
+                            });
+                        } catch (_) {}
+                    }
+
+                    playWinSound() {
+                        if (!this.enabled || !this.ctx) return;
+                        try {
+                            const now = this.ctx.currentTime;
+                            [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+                                const osc = this.ctx.createOscillator();
+                                const gain = this.ctx.createGain();
+                                osc.type = 'triangle';
+                                osc.frequency.setValueAtTime(f, now + idx * 0.08);
+                                gain.gain.setValueAtTime(0.13, now + idx * 0.08);
+                                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.45);
+                                osc.connect(gain);
+                                gain.connect(this.ctx.destination);
+                                osc.start(now + idx * 0.08);
+                                osc.stop(now + idx * 0.08 + 0.48);
+                            });
+                        } catch (_) {}
+                    }
+
+                    playCaughtSound() {
+                        if (!this.enabled || !this.ctx) return;
+                        try {
+                            const now = this.ctx.currentTime;
+                            const osc = this.ctx.createOscillator();
+                            const gain = this.ctx.createGain();
+                            osc.type = 'sawtooth';
+                            osc.frequency.setValueAtTime(220, now);
+                            osc.frequency.exponentialRampToValueAtTime(45, now + 0.65);
+                            gain.gain.setValueAtTime(0.24, now);
+                            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+                            osc.connect(gain);
+                            gain.connect(this.ctx.destination);
+                            osc.start(now);
+                            osc.stop(now + 0.7);
+                        } catch (_) {}
+                    }
+
+                    playExhaustedBreath() {
+                        if (!this.enabled || !this.ctx) return;
+                        try {
+                            const now = this.ctx.currentTime;
+                            [0, 0.28].forEach((offset, idx) => {
+                                const osc = this.ctx.createOscillator();
+                                const gain = this.ctx.createGain();
+                                osc.type = 'triangle';
+                                osc.frequency.setValueAtTime(idx === 0 ? 185 : 155, now + offset);
+                                osc.frequency.exponentialRampToValueAtTime(88, now + offset + 0.22);
+                                gain.gain.setValueAtTime(0.08, now + offset);
+                                gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.24);
+                                osc.connect(gain);
+                                gain.connect(this.ctx.destination);
+                                osc.start(now + offset);
+                                osc.stop(now + offset + 0.25);
+                            });
+                        } catch (_) {}
+                    }
+
+                    updateProximityHeartbeat(threatPct, distMeters, active) {
+                        if (!this.enabled || !this.ctx || !active) return;
+                        const proximityBoost = distMeters < 14 ? (14 - distMeters) / 14 : 0;
+                        const combined = Math.max(threatPct / 100, proximityBoost);
+                        if (combined < 0.35) return;
+
+                        const nowMs = performance.now();
+                        const intensity = Math.min(1, (combined - 0.35) / 0.65);
+                        const intervalMs = Math.max(250, 860 - intensity * 580);
+
+                        if (nowMs - this.lastBeatMs >= intervalMs) {
+                            this.lastBeatMs = nowMs;
+                            try {
+                                const t = this.ctx.currentTime;
+                                const vol = 0.05 + intensity * 0.14;
+                                [0, 0.13].forEach((offset, i) => {
+                                    const osc = this.ctx.createOscillator();
+                                    const gain = this.ctx.createGain();
+                                    osc.type = 'sine';
+                                    osc.frequency.setValueAtTime(i === 0 ? 76 : 56, t + offset);
+                                    osc.frequency.exponentialRampToValueAtTime(30, t + offset + 0.11);
+                                    gain.gain.setValueAtTime(vol, t + offset);
+                                    gain.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.12);
+                                    osc.connect(gain);
+                                    gain.connect(this.ctx.destination);
+                                    osc.start(t + offset);
+                                    osc.stop(t + offset + 0.13);
+                                });
+                            } catch (_) {}
+                        }
+                    }
+                }
+
+                const soundFx = new FactorySoundEngine();
+
+                /**
+                 * ============================================================================
+                 * 2. إعداد مشهد Three.js ثلاثي الأبعاد وكاميرا منظور الشخص الأول
+                 * ============================================================================
+                 */
+                const canvas = document.getElementById('threeCanvas');
+                const stageWrap = document.getElementById('stage-wrap');
+                const scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x07050d);
+                scene.fog = new THREE.FogExp2(0x08050f, 0.032);
+
+                const camera = new THREE.PerspectiveCamera(
+                    72,
+                    window.innerWidth / window.innerHeight,
+                    0.1,
+                    140
+                );
+                camera.rotation.order = 'YXZ';
+                scene.add(camera);
+
+                const renderer = new THREE.WebGLRenderer({
+                    canvas,
+                    antialias: true,
+                    powerPreference: 'high-performance'
+                });
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                renderer.setSize(window.innerWidth, window.innerHeight, false);
+                renderer.shadowMap.enabled = true;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                renderer.toneMappingExposure = 1.15;
+
+                const ambientLight = new THREE.AmbientLight(0x281b3d, 0.85);
+                scene.add(ambientLight);
+
+                const hemiLight = new THREE.HemisphereLight(0x4c1d95, 0x090610, 0.55);
+                scene.add(hemiLight);
+
+                const flashlight = new THREE.SpotLight(0xfff5dc, 3.6, 36, Math.PI / 4.6, 0.48, 1.35);
+                flashlight.position.set(0.22, -0.14, 0.1);
+                flashlight.castShadow = true;
+                flashlight.shadow.mapSize.set(1024, 1024);
+
+                const flashlightTarget = new THREE.Object3D();
+                flashlightTarget.position.set(0.15, -0.1, -12);
+                camera.add(flashlight);
+                camera.add(flashlightTarget);
+                flashlight.target = flashlightTarget;
+
+                // ذراعا GrabPack والشعاع المزدوج (أزرق ووردي) أمام الكاميرا
+                const grabPackGroup = new THREE.Group();
+                grabPackGroup.position.set(0, -0.34, -0.62);
+                camera.add(grabPackGroup);
+
+                const blueHand = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.11, 0.11, 0.24),
+                    new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.35, roughness: 0.35 })
+                );
+                blueHand.position.set(-0.24, -0.02, 0.05);
+
+                const pinkHand = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.11, 0.11, 0.24),
+                    new THREE.MeshStandardMaterial({ color: 0xdb2777, emissive: 0xbe185d, emissiveIntensity: 0.35, roughness: 0.35 })
+                );
+                pinkHand.position.set(0.24, -0.02, 0.05);
+
+                grabPackGroup.add(blueHand, pinkHand);
+
+                const blueBeamMat = new THREE.MeshBasicMaterial({
+                    color: 0x38bdf8,
+                    transparent: true,
+                    opacity: 0.88
+                });
+                const pinkBeamMat = new THREE.MeshBasicMaterial({
+                    color: 0xf472b6,
+                    transparent: true,
+                    opacity: 0.88
+                });
+                const beamGeo = new THREE.CylinderGeometry(0.024, 0.024, 1, 8);
+                beamGeo.rotateX(Math.PI / 2);
+                beamGeo.translate(0, 0, 0.5);
+
+                const blueBeamMesh = new THREE.Mesh(beamGeo, blueBeamMat);
+                const pinkBeamMesh = new THREE.Mesh(beamGeo, pinkBeamMat);
+                blueBeamMesh.visible = false;
+                pinkBeamMesh.visible = false;
+                scene.add(blueBeamMesh, pinkBeamMesh);
+
+                /**
+                 * ============================================================================
+                 * 3. بناء المصنع ثلاثي الأبعاد: ممرات، صناديق ألعاب، أعمدة، مركز الخيوط، وبوابة الخروج
+                 * ============================================================================
+                 */
+                const colliders = [];
+
+                const wallMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x241838,
+                    roughness: 0.58,
+                    metalness: 0.28
+                });
+
+                function addWallBlock(x, z, w, d, h = 6.5, mat = wallMaterial) {
+                    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+                    mesh.position.set(x, h / 2, z);
+                    mesh.castShadow = true;
+                    mesh.receiveShadow = true;
+                    scene.add(mesh);
+                    colliders.push({
+                        minX: x - w / 2,
+                        maxX: x + w / 2,
+                        minZ: z - d / 2,
+                        maxZ: z + d / 2
+                    });
+                    return mesh;
+                }
+
+                function makeIndustrialFloorTexture() {
+                    const c = document.createElement('canvas');
+                    c.width = 512;
+                    c.height = 512;
+                    const g = c.getContext('2d');
+                    g.fillStyle = '#140f21';
+                    g.fillRect(0, 0, 512, 512);
+                    g.strokeStyle = 'rgba(244, 114, 182, 0.14)';
+                    g.lineWidth = 4;
+                    g.strokeRect(4, 4, 504, 504);
+                    g.fillStyle = 'rgba(148, 163, 184, 0.07)';
+                    g.fillRect(32, 32, 12, 12);
+                    g.fillRect(468, 468, 12, 12);
+                    const tex = new THREE.CanvasTexture(c);
+                    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+                    tex.repeat.set(18, 18);
+                    tex.anisotropy = 8;
+                    return tex;
+                }
+
+                const floorTexture = makeIndustrialFloorTexture();
+                const floorMesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(76, 76),
+                    new THREE.MeshStandardMaterial({
+                        map: floorTexture,
+                        roughness: 0.65,
+                        metalness: 0.25
+                    })
+                );
+                floorMesh.rotation.x = -Math.PI / 2;
+                floorMesh.receiveShadow = true;
+                scene.add(floorMesh);
+
+                const accentTrimMat = new THREE.MeshStandardMaterial({
+                    color: 0xec4899,
+                    emissive: 0x9d174d,
+                    emissiveIntensity: 0.65,
+                    roughness: 0.35
+                });
+
+                // الجدران المحيطية (مع فتحة بوابة الهروب في الجدار الشرقي x = +36, z = 0)
+                addWallBlock(0, -36, 74, 2, 6.5);
+                addWallBlock(0, 36, 74, 2, 6.5);
+                addWallBlock(-36, 0, 2, 74, 6.5);
+                addWallBlock(36, -21, 2, 32, 6.5);
+                addWallBlock(36, 21, 2, 32, 6.5);
+
+                [-35.2, 35.2].forEach(zPos => {
+                    const strip = new THREE.Mesh(new THREE.BoxGeometry(70, 0.22, 0.15), accentTrimMat);
+                    strip.position.set(0, 3.2, zPos);
+                    scene.add(strip);
+                });
+
+                // جدران داخلية للممرات والغرف
+                addWallBlock(-14, -15, 2, 18, 6.5);
+                addWallBlock(-14, 15, 2, 18, 6.5);
+                addWallBlock(14, -15, 2, 18, 6.5);
+                addWallBlock(14, 15, 2, 18, 6.5);
+                addWallBlock(0, -22, 14, 2, 6.5);
+                addWallBlock(0, 22, 14, 2, 6.5);
+
+                // أعمدة صناعية ضخمة في الممرات
+                const pillarCoords = [
+                    [-24, -24], [-24, 24], [24, -24], [24, 24],
+                    [-24, 0], [24, 0]
+                ];
+                const pillarMat = new THREE.MeshStandardMaterial({
+                    color: 0x31214b,
+                    roughness: 0.45,
+                    metalness: 0.45
+                });
+                pillarCoords.forEach(([px, pz]) => {
+                    const p = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.5, 6.5, 20), pillarMat);
+                    p.position.set(px, 3.25, pz);
+                    p.castShadow = true;
+                    p.receiveShadow = true;
+                    scene.add(p);
+                    colliders.push({ minX: px - 1.4, maxX: px + 1.4, minZ: pz - 1.4, maxZ: pz + 1.4 });
+                });
+
+                // صناديق ألعاب ملونة مبعثرة في المصنع
+                const crateColors = [0xe11d48, 0x0284c7, 0xf59e0b, 0x9333ea];
+                const crateSpots = [
+                    [-28, -10, 2.4], [-8, -10, 2.2], [8, 10, 2.5], [27, -11, 2.2],
+                    [-7, 11, 2.1], [27, 12, 2.4], [-19, 10, 2.0], [19, -10, 2.0]
+                ];
+                crateSpots.forEach(([cx, cz, size], idx) => {
+                    const cMesh = new THREE.Mesh(
+                        new THREE.BoxGeometry(size, size, size),
+                        new THREE.MeshStandardMaterial({
+                            color: crateColors[idx % crateColors.length],
+                            roughness: 0.5,
+                            metalness: 0.15
+                        })
+                    );
+                    cMesh.position.set(cx, size / 2, cz);
+                    cMesh.castShadow = true;
+                    cMesh.receiveShadow = true;
+                    scene.add(cMesh);
+                    colliders.push({
+                        minX: cx - size / 2,
+                        maxX: cx + size / 2,
+                        minZ: cz - size / 2,
+                        maxZ: cz + size / 2
+                    });
+                });
+
+                // مركز الخيوط المركزي (Central Web Hub)
+                const centralHubGroup = new THREE.Group();
+                centralHubGroup.position.set(0, 0, 0);
+                const hubCore = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(1.5, 1),
+                    new THREE.MeshStandardMaterial({
+                        color: 0xf472b6,
+                        emissive: 0xdb2777,
+                        emissiveIntensity: 0.8,
+                        wireframe: true
+                    })
+                );
+                hubCore.position.y = 2.4;
+                centralHubGroup.add(hubCore);
+
+                const webStrandMat = new THREE.LineBasicMaterial({
+                    color: 0xf8fafc,
+                    transparent: true,
+                    opacity: 0.35
+                });
+                for (let i = 0; i < 12; i++) {
+                    const ang = (i / 12) * Math.PI * 2;
+                    const pts = [
+                        new THREE.Vector3(0, 2.4, 0),
+                        new THREE.Vector3(Math.cos(ang) * 9.5, 4.8, Math.sin(ang) * 9.5)
+                    ];
+                    centralHubGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), webStrandMat));
+                }
+                scene.add(centralHubGroup);
+
+                // خيوط زخرفية إضافية وجزيئات غبار جوي لإعدادات الدقة العالية و4K
+                const extraDecorGroup = new THREE.Group();
+                const extraStrandMat = new THREE.LineBasicMaterial({
+                    color: 0xf472b6,
+                    transparent: true,
+                    opacity: 0.26
+                });
+                [[-22, -22], [22, -22], [-22, 22], [22, 22], [-14, -8], [14, 8]].forEach(([sx, sz]) => {
+                    for (let k = 0; k < 6; k++) {
+                        const a = (k / 6) * Math.PI * 2;
+                        const g = new THREE.BufferGeometry().setFromPoints([
+                            new THREE.Vector3(sx, 5.9, sz),
+                            new THREE.Vector3(sx + Math.cos(a) * 5.2, 3.2, sz + Math.sin(a) * 5.2)
+                        ]);
+                        extraDecorGroup.add(new THREE.Line(g, extraStrandMat));
+                    }
+                });
+                scene.add(extraDecorGroup);
+
+                const dustCount = 320;
+                const dustPositions = new Float32Array(dustCount * 3);
+                for (let i = 0; i < dustCount; i++) {
+                    dustPositions[i * 3] = (Math.random() - 0.5) * 66;
+                    dustPositions[i * 3 + 1] = 0.4 + Math.random() * 5.2;
+                    dustPositions[i * 3 + 2] = (Math.random() - 0.5) * 66;
+                }
+                const dustGeo = new THREE.BufferGeometry();
+                dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+                const dustParticles = new THREE.Points(
+                    dustGeo,
+                    new THREE.PointsMaterial({
+                        color: 0xfbcfe8,
+                        size: 0.085,
+                        transparent: true,
+                        opacity: 0.6
+                    })
+                );
+                dustParticles.visible = false;
+                scene.add(dustParticles);
+
+                // أضواء تحذير وردية/حمراء معلقة في المصنع
+                const warningBeacons = [];
+                [[-14, 0, 0xff1e56], [14, 0, 0xec4899], [0, -26, 0xff2a55], [0, 26, 0xa855f7]].forEach(([bx, bz, col]) => {
+                    const bulb = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.32, 14, 14),
+                        new THREE.MeshBasicMaterial({ color: col })
+                    );
+                    bulb.position.set(bx, 5.8, bz);
+                    scene.add(bulb);
+
+                    const pt = new THREE.PointLight(col, 1.4, 16);
+                    pt.position.set(bx, 5.4, bz);
+                    scene.add(pt);
+                    warningBeacons.push({ bulb, pt, baseIntensity: 1.4 });
+                });
+
+                // بوابة الهروب في أقصى اليمين (x = 35.3, z = 0)
+                const exitGateMat = new THREE.MeshStandardMaterial({
+                    color: 0x334155,
+                    emissive: 0x0f172a,
+                    emissiveIntensity: 0.4,
+                    roughness: 0.3,
+                    metalness: 0.6
+                });
+                const exitGateMesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5.2, 9.6), exitGateMat);
+                exitGateMesh.position.set(35.3, 2.6, 0);
+                scene.add(exitGateMesh);
+
+                // خيوط عنكبوت ثلاثية الأبعاد قابلة للقطع أو الالتصاق
+                const webObstacles = [];
+                function buildWebs() {
+                    webObstacles.forEach(w => scene.remove(w.group));
+                    webObstacles.length = 0;
+
+                    const webSpots = [
+                        [-20, -14], [-8, -18], [7, -18], [21, -14],
+                        [-20, 14], [-8, 18], [7, 18], [21, 14],
+                        [-8, 0], [8, 0], [29, 0]
+                    ];
+
+                    webSpots.forEach(([wx, wz], idx) => {
+                        const group = new THREE.Group();
+                        group.position.set(wx, 0, wz);
+
+                        const lineMat = new THREE.LineBasicMaterial({
+                            color: 0xfbcfe8,
+                            transparent: true,
+                            opacity: 0.72
+                        });
+
+                        for (let r = 0; r < 8; r++) {
+                            const a = (r / 8) * Math.PI * 2;
+                            const geo = new THREE.BufferGeometry().setFromPoints([
+                                new THREE.Vector3(0, 0.2, 0),
+                                new THREE.Vector3(Math.cos(a) * 2.2, 2.4 + Math.sin(a) * 0.6, Math.sin(a) * 2.2)
+                            ]);
+                            group.add(new THREE.Line(geo, lineMat));
+                        }
+
+                        const ring = new THREE.Mesh(
+                            new THREE.TorusGeometry(1.35, 0.05, 10, 24),
+                            new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.45 })
+                        );
+                        ring.position.y = 1.45;
+                        ring.rotation.y = (idx % 2) * (Math.PI / 2);
+                        group.add(ring);
+
+                        scene.add(group);
+                        webObstacles.push({
+                            x: wx,
+                            z: wz,
+                            radius: 2.3,
+                            group,
+                            cut: false,
+                            regrowTimer: 0
+                        });
+                    });
+                }
+
+                // المحطات الـ 4 المستوحاة من Chapter 2
+                const stations = [];
+                function buildStations() {
+                    stations.forEach(s => scene.remove(s.group));
+                    stations.length = 0;
+
+                    const defs = [
+                        {
+                            id: 'musical_memory',
+                            title: 'Musical Memory',
+                            badge: 'مفتاح 1 • الذاكرة الموسيقية',
+                            desc: 'اتبع تسلسل الألوان الموسيقية الأربعة الخاصة بـ Mommy Long Legs لفتح المفتاح الأول.',
+                            x: -28,
+                            z: -26,
+                            color: 0xf472b6
+                        },
+                        {
+                            id: 'whack_a_wuggy',
+                            title: 'Whack-a-Wuggy',
+                            badge: 'مفتاح 2 • صيد Wuggy',
+                            desc: 'اضغط على 5 شخصيات Wuggy التي تظهر من الفتحات بسرعة قبل اختفائها!',
+                            x: -28,
+                            z: 26,
+                            color: 0x38bdf8
+                        },
+                        {
+                            id: 'statues',
+                            title: 'Statues (الضوء الأخضر/الأحمر)',
+                            badge: 'مفتاح 3 • التماثيل',
+                            desc: 'اضغط على زر التقدم فقط عندما يكون الضوء أخضر (GO) حتى تصل إلى 5 خطوات دون أن تتحرك عند الضوء الأحمر!',
+                            x: 28,
+                            z: -26,
+                            color: 0xa855f7
+                        },
+                        {
+                            id: 'web_relay',
+                            title: 'Web Relay',
+                            badge: 'مفتاح 4 • محاذاة شبكة الخيوط',
+                            desc: 'ثبّت 4 نبضات عندما يمر المؤشر داخل النطاق المضيء لإطلاق المفتاح الرابع.',
+                            x: 28,
+                            z: 26,
+                            color: 0xfbbf24
+                        }
+                    ];
+
+                    defs.forEach(d => {
+                        const group = new THREE.Group();
+                        group.position.set(d.x, 0, d.z);
+
+                        const base = new THREE.Mesh(
+                            new THREE.CylinderGeometry(1.3, 1.55, 0.5, 24),
+                            new THREE.MeshStandardMaterial({ color: 0x1e1b2e, roughness: 0.4, metalness: 0.6 })
+                        );
+                        base.position.y = 0.25;
+                        base.castShadow = true;
+                        group.add(base);
+
+                        const beaconMat = new THREE.MeshStandardMaterial({
+                            color: d.color,
+                            emissive: d.color,
+                            emissiveIntensity: 1.1,
+                            roughness: 0.2
+                        });
+                        const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.72, 0), beaconMat);
+                        crystal.position.y = 2.0;
+                        group.add(crystal);
+
+                        const light = new THREE.PointLight(d.color, 1.8, 12);
+                        light.position.y = 2.4;
+                        group.add(light);
+
+                        scene.add(group);
+                        stations.push({
+                            ...d,
+                            group,
+                            crystal,
+                            beaconMat,
+                            unlocked: false
+                        });
+                    });
+                }
+
+                // مجسم Mommy Long Legs ثلاثي الأبعاد الوردي طويل الأطراف
+                const mommyRig = new THREE.Group();
+                const mommyPinkMat = new THREE.MeshStandardMaterial({
+                    color: 0xec4899,
+                    emissive: 0x831843,
+                    emissiveIntensity: 0.45,
+                    roughness: 0.35
+                });
+                const mommyDarkPinkMat = new THREE.MeshStandardMaterial({
+                    color: 0xdb2777,
+                    roughness: 0.4
+                });
+
+                const mommyTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.32, 2.2, 14), mommyPinkMat);
+                mommyTorso.position.y = 2.3;
+                mommyTorso.castShadow = true;
+
+                const mommyHead = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 18), mommyPinkMat);
+                mommyHead.position.y = 3.95;
+                mommyHead.castShadow = true;
+
+                const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfff1f2 });
+                const pupilMat = new THREE.MeshBasicMaterial({ color: 0x09050f });
+                [-0.22, 0.22].forEach(ex => {
+                    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 12), eyeMat);
+                    eye.position.set(ex, 4.02, 0.52);
+                    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 10), pupilMat);
+                    pupil.position.set(ex, 4.02, 0.65);
+                    mommyRig.add(eye, pupil);
+                });
+
+                const leftArmPivot = new THREE.Group();
+                leftArmPivot.position.set(-0.62, 3.25, 0);
+                const leftArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 3.4, 10), mommyDarkPinkMat);
+                leftArmMesh.position.y = -1.65;
+                leftArmPivot.add(leftArmMesh);
+
+                const rightArmPivot = new THREE.Group();
+                rightArmPivot.position.set(0.62, 3.25, 0);
+                const rightArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 3.4, 10), mommyDarkPinkMat);
+                rightArmMesh.position.y = -1.65;
+                rightArmPivot.add(rightArmMesh);
+
+                const leftLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 1.4, 10), mommyDarkPinkMat);
+                leftLegMesh.position.set(-0.24, 0.7, 0);
+                const rightLegMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 1.4, 10), mommyDarkPinkMat);
+                rightLegMesh.position.set(0.24, 0.7, 0);
+
+                mommyRig.add(mommyTorso, mommyHead, leftArmPivot, rightArmPivot, leftLegMesh, rightLegMesh);
+                mommyRig.visible = true;
+                scene.add(mommyRig);
+
+                /**
+                 * ============================================================================
+                 * 4. نظام الصعوبة، دوال الواجهة (HUD)، وإعدادات الفريمات والدقة (بما فيها 4K)
+                 * ============================================================================
+                 */
+                let gameState = 'TITLE'; // TITLE | PLAYING | PAUSED | CHALLENGE | ENDED
+                let previousStateBeforeSettings = 'TITLE';
+                let threatLevel = 15; // 0 .. 100
+                let elapsedTime = 0;
+                let lastTs = performance.now();
+
+                const DIFFICULTY_PRESETS = {
+                    easy: {
+                        key: 'easy',
+                        label: 'سهل',
+                        badgeCls: 'text-xs sm:text-sm font-black text-emerald-300 mt-0.5',
+                        hint: 'سرعة مطاردة أهدأ، خطر أبطأ، واستهلاك أقل للطاقة مع شحن أسرع',
+                        mommySpeedMult: 0.78,
+                        threatGainMult: 0.72,
+                        webSnagThreat: 8,
+                        staminaDrainPerSec: 17.5,
+                        staminaWalkRecharge: 23.0,
+                        staminaIdleRecharge: 30.0
+                    },
+                    medium: {
+                        key: 'medium',
+                        label: 'متوسط',
+                        badgeCls: 'text-xs sm:text-sm font-black text-amber-300 mt-0.5',
+                        hint: 'توازن قياسي لسرعة مطاردة Mommy ومعدل الخطر وشحن الطاقة',
+                        mommySpeedMult: 1.0,
+                        threatGainMult: 1.0,
+                        webSnagThreat: 12,
+                        staminaDrainPerSec: 22.5,
+                        staminaWalkRecharge: 18.0,
+                        staminaIdleRecharge: 25.0
+                    },
+                    hard: {
+                        key: 'hard',
+                        label: 'صعب',
+                        badgeCls: 'text-xs sm:text-sm font-black text-rose-400 mt-0.5',
+                        hint: 'سرعة مطاردة أعلى وخطر أسرع واستنزاف أسرع للطاقة مع شحن أبطأ',
+                        mommySpeedMult: 1.24,
+                        threatGainMult: 1.32,
+                        webSnagThreat: 16,
+                        staminaDrainPerSec: 28.5,
+                        staminaWalkRecharge: 14.0,
+                        staminaIdleRecharge: 19.5
+                    }
+                };
+
+                function loadSavedDifficulty() {
+                    try {
+                        const saved = localStorage.getItem('poppy_ch2_difficulty');
+                        if (saved && DIFFICULTY_PRESETS[saved]) return saved;
+                    } catch (_) {}
+                    return 'medium';
+                }
+
+                let currentDifficulty = loadSavedDifficulty();
+
+                function getDifficultyConfig() {
+                    return DIFFICULTY_PRESETS[currentDifficulty] || DIFFICULTY_PRESETS.medium;
+                }
+
+                const hudKeysEl = document.getElementById('hud-keys');
+                const hudKeyLedsEl = document.getElementById('hud-key-leds');
+                const hudDifficultyReadoutEl = document.getElementById('hud-difficulty-readout');
+                const hudThreatPctEl = document.getElementById('hud-threat-pct');
+                const hudThreatBarEl = document.getElementById('hud-threat-bar');
+                const hudTimeEl = document.getElementById('hud-time');
+                const hudObjectiveEl = document.getElementById('hud-objective');
+                const interactPromptEl = document.getElementById('interact-prompt');
+                const crosshairEl = document.getElementById('crosshair');
+                const threatVignetteEl = document.getElementById('threat-vignette');
+                const threatBoxEl = document.getElementById('threat-box');
+
+                const staminaCardEl = document.getElementById('stamina-card');
+                const staminaFillBarEl = document.getElementById('stamina-fill-bar');
+                const staminaPctTextEl = document.getElementById('stamina-pct-text');
+                const staminaStateBadgeEl = document.getElementById('stamina-state-badge');
+
+                const titleOverlay = document.getElementById('title-overlay');
+                const pauseOverlay = document.getElementById('pause-overlay');
+                const settingsOverlay = document.getElementById('settings-overlay');
+                const gameoverOverlay = document.getElementById('gameover-overlay');
+                const challengeModal = document.getElementById('challenge-modal');
+
+                function syncDifficultyUI() {
+                    const cfg = getDifficultyConfig();
+                    document.querySelectorAll('.diff-btn').forEach(btn => {
+                        btn.classList.toggle('selected', btn.dataset.diff === currentDifficulty);
+                    });
+
+                    if (hudDifficultyReadoutEl) {
+                        hudDifficultyReadoutEl.textContent = cfg.label;
+                        hudDifficultyReadoutEl.className = cfg.badgeCls;
+                    }
+
+                    const hintEl = document.getElementById('settings-difficulty-hint');
+                    if (hintEl) {
+                        hintEl.textContent = cfg.hint;
+                    }
+                }
+
+                function setDifficulty(diffKey, notifyObjective = false) {
+                    if (!DIFFICULTY_PRESETS[diffKey]) return;
+                    currentDifficulty = diffKey;
+                    try {
+                        localStorage.setItem('poppy_ch2_difficulty', diffKey);
+                    } catch (_) {}
+                    syncDifficultyUI();
+                    if (notifyObjective && gameState === 'PLAYING') {
+                        const cfg = getDifficultyConfig();
+                        setObjective(`تم تغيير مستوى الصعوبة إلى: ${cfg.label} (${cfg.hint})`);
+                    }
+                }
+
+                document.querySelectorAll('.diff-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        soundFx.unlock();
+                        soundFx.playTone(580, 0.1, 'triangle', 0.08);
+                        setDifficulty(btn.dataset.diff, true);
+                    });
+                });
+
+                document.getElementById('btn-hud-difficulty-badge').addEventListener('click', () => {
+                    const order = ['easy', 'medium', 'hard'];
+                    const next = order[(order.indexOf(currentDifficulty) + 1) % order.length];
+                    soundFx.unlock();
+                    soundFx.playTone(620, 0.1, 'sine', 0.08);
+                    setDifficulty(next, true);
+                });
+
+                function collectedKeysCount() {
+                    return stations.filter(st => st.unlocked).length;
+                }
+
+                function formatClock(sec) {
+                    const total = Math.max(0, Math.floor(sec));
+                    const m = String(Math.floor(total / 60)).padStart(2, '0');
+                    const s = String(total % 60).padStart(2, '0');
+                    return `${m}:${s}`;
+                }
+
+                function setObjective(text, tone = 'normal') {
+                    if (!hudObjectiveEl) return;
+                    hudObjectiveEl.textContent = text;
+                    if (tone === 'alert') {
+                        hudObjectiveEl.className = 'text-xs sm:text-sm font-black text-rose-300';
+                    } else if (tone === 'gold') {
+                        hudObjectiveEl.className = 'text-xs sm:text-sm font-black text-amber-300';
+                    } else {
+                        hudObjectiveEl.className = 'text-xs sm:text-sm font-extrabold text-pink-100';
+                    }
+                }
+
+                function refreshHud(distToMommy = 40) {
+                    const k = collectedKeysCount();
+                    if (hudKeysEl) hudKeysEl.textContent = `${k} / 4`;
+
+                    if (hudKeyLedsEl) {
+                        const leds = hudKeyLedsEl.children;
+                        for (let i = 0; i < leds.length; i++) {
+                            if (i < k) {
+                                leds[i].className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]';
+                            } else {
+                                leds[i].className = 'w-2.5 h-2.5 rounded-full bg-slate-700 border border-slate-500';
+                            }
+                        }
+                    }
+
+                    const clampedThreat = Math.max(0, Math.min(100, Math.round(threatLevel)));
+                    if (hudThreatPctEl) hudThreatPctEl.textContent = `${clampedThreat}%`;
+                    if (hudThreatBarEl) hudThreatBarEl.style.width = `${clampedThreat}%`;
+                    if (hudTimeEl) hudTimeEl.textContent = formatClock(elapsedTime);
+
+                    const proximityThreat = distToMommy < 14 ? ((14 - distToMommy) / 14) * 100 : 0;
+                    const effectiveThreat = Math.max(clampedThreat, proximityThreat);
+
+                    if (gameState === 'PLAYING' && effectiveThreat >= 52) {
+                        const alpha = Math.min(0.92, ((effectiveThreat - 52) / 48) * 0.92);
+                        threatVignetteEl.style.opacity = String(alpha);
+                        threatBoxEl.classList.add('danger-pulse-anim');
+                    } else {
+                        threatVignetteEl.style.opacity = '0';
+                        threatBoxEl.classList.remove('danger-pulse-anim');
+                    }
+
+                    if (k >= 4) {
+                        exitGateMat.color.setHex(0x10b981);
+                        exitGateMat.emissive.setHex(0x059669);
+                        exitGateMat.emissiveIntensity = 1.1;
+                    } else {
+                        exitGateMat.color.setHex(0x334155);
+                        exitGateMat.emissive.setHex(0x0f172a);
+                        exitGateMat.emissiveIntensity = 0.4;
+                    }
+                }
+
+                function loadSavedPerf() {
+                    try {
+                        const raw = localStorage.getItem('poppy_ch2_perf_settings');
+                        if (raw) {
+                            const parsed = JSON.parse(raw);
+                            const validFps = [30, 60, 90, 120];
+                            const validQual = ['low', 'medium', 'high', '4k'];
+                            return {
+                                targetFps: validFps.includes(Number(parsed.targetFps)) ? Number(parsed.targetFps) : 60,
+                                quality: validQual.includes(parsed.quality) ? parsed.quality : 'medium'
+                            };
+                        }
+                    } catch (_) {}
+                    return { targetFps: 60, quality: 'medium' };
+                }
+
+                const perfSettings = loadSavedPerf();
+
+                function savePerfSettings() {
+                    try {
+                        localStorage.setItem('poppy_ch2_perf_settings', JSON.stringify(perfSettings));
+                    } catch (_) {}
+                }
+
+                let liveFps = perfSettings.targetFps;
+                let fpsFramesCount = 0;
+                let fpsSampleStart = performance.now();
+                let lastRenderTimestamp = performance.now();
+
+                const QUALITY_LABELS = {
+                    low: 'منخفضة',
+                    medium: 'متوسطة',
+                    high: 'عالية',
+                    '4k': '4K'
+                };
+
+                const QUALITY_HINTS = {
+                    low: 'دقة 65% • بدون ظلال • أقصى سرعة',
+                    medium: 'دقة 100% • ظلال ناعمة (1024px)',
+                    high: 'دقة كاملة • ظلال فائقة (2048px) + غبار وخيوط',
+                    '4k': 'دقة حتى 3840×2160 • ظلال 2048px • وضوح 4K فائق'
+                };
+
+                function updateRendererResolution() {
+                    const q = perfSettings.quality;
+                    const cssW = Math.max(1, window.innerWidth);
+                    const cssH = Math.max(1, window.innerHeight);
+                    const nativeDpr = window.devicePixelRatio || 1;
+
+                    if (q === 'low') {
+                        renderer.setPixelRatio(0.65);
+                        renderer.setSize(cssW, cssH, false);
+                    } else if (q === 'medium') {
+                        renderer.setPixelRatio(Math.min(nativeDpr, 1.0));
+                        renderer.setSize(cssW, cssH, false);
+                    } else if (q === 'high') {
+                        renderer.setPixelRatio(Math.min(nativeDpr, 2.0));
+                        renderer.setSize(cssW, cssH, false);
+                    } else {
+                        // وضع 4K: يستهدف حتى 3840x2160 مع الحفاظ على نسبة العرض إلى الارتفاع ومرونة الشاشة
+                        const max4kW = 3840;
+                        const max4kH = 2160;
+                        const targetScale = Math.min(max4kW / cssW, max4kH / cssH, 2.0);
+                        const effectiveRatio = Math.max(nativeDpr, targetScale);
+                        renderer.setPixelRatio(Math.min(effectiveRatio, 2.0));
+                        const clampedW = Math.min(cssW, max4kW);
+                        const clampedH = Math.min(cssH, max4kH);
+                        renderer.setSize(clampedW, clampedH, false);
+                    }
+                }
+
+                function applyGraphicsSettings() {
+                    const q = perfSettings.quality;
+
+                    if (q === 'low') {
+                        renderer.shadowMap.enabled = false;
+                        flashlight.castShadow = false;
+                        renderer.toneMapping = THREE.NoToneMapping;
+                        scene.fog.density = 0.04;
+                        extraDecorGroup.visible = false;
+                        dustParticles.visible = false;
+                        floorTexture.anisotropy = 1;
+                        warningBeacons.forEach((b, idx) => {
+                            b.pt.visible = idx < 2;
+                            b.baseIntensity = 1.1;
+                        });
+                    } else if (q === 'medium') {
+                        renderer.shadowMap.enabled = true;
+                        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                        flashlight.castShadow = true;
+                        if (flashlight.shadow.mapSize.width !== 1024) {
+                            flashlight.shadow.mapSize.set(1024, 1024);
+                            if (flashlight.shadow.map) {
+                                flashlight.shadow.map.dispose();
+                                flashlight.shadow.map = null;
+                            }
+                        }
+                        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                        renderer.toneMappingExposure = 1.12;
+                        scene.fog.density = 0.032;
+                        extraDecorGroup.visible = true;
+                        dustParticles.visible = false;
+                        floorTexture.anisotropy = 4;
+                        warningBeacons.forEach(b => {
+                            b.pt.visible = true;
+                            b.baseIntensity = 1.4;
+                        });
+                    } else if (q === 'high') {
+                        renderer.shadowMap.enabled = true;
+                        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                        flashlight.castShadow = true;
+                        if (flashlight.shadow.mapSize.width !== 2048) {
+                            flashlight.shadow.mapSize.set(2048, 2048);
+                            if (flashlight.shadow.map) {
+                                flashlight.shadow.map.dispose();
+                                flashlight.shadow.map = null;
+                            }
+                        }
+                        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                        renderer.toneMappingExposure = 1.22;
+                        scene.fog.density = 0.027;
+                        extraDecorGroup.visible = true;
+                        dustParticles.visible = true;
+                        floorTexture.anisotropy = 8;
+                        warningBeacons.forEach(b => {
+                            b.pt.visible = true;
+                            b.baseIntensity = 1.75;
+                        });
+                    } else {
+                        // وضع 4K الفائق
+                        renderer.shadowMap.enabled = true;
+                        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                        flashlight.castShadow = true;
+                        if (flashlight.shadow.mapSize.width !== 2048) {
+                            flashlight.shadow.mapSize.set(2048, 2048);
+                            if (flashlight.shadow.map) {
+                                flashlight.shadow.map.dispose();
+                                flashlight.shadow.map = null;
+                            }
+                        }
+                        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                        renderer.toneMappingExposure = 1.28;
+                        scene.fog.density = 0.025;
+                        extraDecorGroup.visible = true;
+                        dustParticles.visible = true;
+                        floorTexture.anisotropy = renderer.capabilities.getMaxAnisotropy ? Math.min(16, renderer.capabilities.getMaxAnisotropy()) : 16;
+                        warningBeacons.forEach(b => {
+                            b.pt.visible = true;
+                            b.baseIntensity = 1.95;
+                        });
+                    }
+
+                    scene.traverse(obj => {
+                        if (obj.isMesh && obj.material) {
+                            obj.material.needsUpdate = true;
+                        }
+                    });
+
+                    updateRendererResolution();
+                    syncSettingsUI();
+                }
+
+                function syncSettingsUI() {
+                    syncDifficultyUI();
+
+                    document.querySelectorAll('#fps-options-grid .opt-pill').forEach(btn => {
+                        const fpsVal = Number(btn.dataset.fps);
+                        btn.classList.toggle('selected', fpsVal === perfSettings.targetFps);
+                    });
+
+                    document.querySelectorAll('#quality-options-grid .opt-pill').forEach(btn => {
+                        btn.classList.toggle('selected', btn.dataset.quality === perfSettings.quality);
+                    });
+
+                    const fpsHint = document.getElementById('settings-fps-hint');
+                    if (fpsHint) fpsHint.textContent = `الحد الأقصى: ${perfSettings.targetFps} فريم/ثانية`;
+
+                    const qualHint = document.getElementById('settings-quality-hint');
+                    if (qualHint) qualHint.textContent = QUALITY_HINTS[perfSettings.quality];
+
+                    const readout = document.getElementById('hud-fps-readout');
+                    if (readout) {
+                        const shownFps = Math.min(perfSettings.targetFps, Math.max(1, Math.round(liveFps)));
+                        readout.textContent = `${shownFps}/${perfSettings.targetFps} FPS • ${QUALITY_LABELS[perfSettings.quality]}`;
+                    }
+                }
+
+                function openSettingsMenu() {
+                    if (!settingsOverlay.classList.contains('hidden')) return;
+                    previousStateBeforeSettings = gameState;
+                    if (gameState === 'PLAYING') {
+                        gameState = 'PAUSED';
+                        if (document.pointerLockElement === canvas) {
+                            document.exitPointerLock();
+                        }
+                    }
+                    syncSettingsUI();
+                    settingsOverlay.classList.remove('hidden');
+                }
+
+                function closeSettingsMenu() {
+                    settingsOverlay.classList.add('hidden');
+                    if (previousStateBeforeSettings === 'PLAYING') {
+                        gameState = 'PLAYING';
+                        lastTs = performance.now();
+                    }
+                }
+
+                document.querySelectorAll('#fps-options-grid .opt-pill').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        soundFx.unlock();
+                        soundFx.playTone(540, 0.1, 'sine', 0.08);
+                        perfSettings.targetFps = Number(btn.dataset.fps);
+                        savePerfSettings();
+                        syncSettingsUI();
+                    });
+                });
+
+                document.querySelectorAll('#quality-options-grid .opt-pill').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        soundFx.unlock();
+                        soundFx.playTone(620, 0.12, 'triangle', 0.09);
+                        perfSettings.quality = btn.dataset.quality;
+                        savePerfSettings();
+                        applyGraphicsSettings();
+                    });
+                });
+
+                document.getElementById('btn-title-settings').addEventListener('click', openSettingsMenu);
+                document.getElementById('btn-settings-top').addEventListener('click', openSettingsMenu);
+                document.getElementById('btn-hud-fps-badge').addEventListener('click', openSettingsMenu);
+                document.getElementById('btn-pause-settings').addEventListener('click', openSettingsMenu);
+                document.getElementById('btn-settings-close').addEventListener('click', closeSettingsMenu);
+                document.getElementById('btn-settings-done').addEventListener('click', closeSettingsMenu);
+
+                /**
+                 * ============================================================================
+                 * 5. حالة اللاعب (الطاقة والاستراحة)، التصادم، ومطاردة Mommy الثابتة على مسارها
+                 * ============================================================================
+                 */
+                const player = {
+                    x: 0,
+                    z: 28,
+                    eyeHeight: 1.72,
+                    radius: 0.75,
+                    yaw: 0,
+                    pitch: 0,
+                    walkPhase: 0,
+                    slowTimer: 0,
+                    snagCooldown: 0,
+                    beamTimer: 0,
+                    stamina: 100,
+                    restCooldown: 0,
+                    needsRechargeThreshold: false
+                };
+
+                function updateStaminaHud() {
+                    if (!staminaFillBarEl || !staminaPctTextEl || !staminaStateBadgeEl || !staminaCardEl) return;
+                    const pct = Math.max(0, Math.min(100, Math.round(player.stamina)));
+                    staminaFillBarEl.style.width = `${pct}%`;
+                    staminaPctTextEl.textContent = `${pct}%`;
+
+                    if (player.restCooldown > 0) {
+                        staminaCardEl.classList.add('stamina-exhausted-box');
+                        staminaFillBarEl.className = 'h-full rounded-full bg-gradient-to-r from-rose-600 to-red-400 transition-all duration-75';
+                        staminaPctTextEl.className = 'text-rose-400 font-black tabular-nums';
+                        staminaStateBadgeEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-500/25 text-rose-200 border border-rose-400/50';
+                        staminaStateBadgeEl.textContent = `استراحة (${player.restCooldown.toFixed(1)} ث)`;
+                    } else if (player.needsRechargeThreshold || pct < 35) {
+                        staminaCardEl.classList.remove('stamina-exhausted-box');
+                        staminaFillBarEl.className = 'h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-75';
+                        staminaPctTextEl.className = 'text-amber-300 font-black tabular-nums';
+                        staminaStateBadgeEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-200 border border-amber-400/40';
+                        staminaStateBadgeEl.textContent = 'يعيد الشحن...';
+                    } else {
+                        staminaCardEl.classList.remove('stamina-exhausted-box');
+                        staminaFillBarEl.className = 'h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-75';
+                        staminaPctTextEl.className = 'text-emerald-300 font-black tabular-nums';
+                        staminaStateBadgeEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+                        staminaStateBadgeEl.textContent = 'جاهز للركض';
+                    }
+                }
+
+                const mommy = {
+                    x: -18,
+                    z: -18,
+                    radius: 0.9,
+                    baseSpeed: 4.15,
+                    animPhase: 0,
+                    patrolWaypoints: [
+                        { x: -18, z: -18 },
+                        { x: 0, z: -26 },
+                        { x: 18, z: -18 },
+                        { x: 22, z: 0 },
+                        { x: 18, z: 18 },
+                        { x: 0, z: 26 },
+                        { x: -18, z: 18 },
+                        { x: -22, z: 0 }
+                    ],
+                    waypointIdx: 0
+                };
+
+                function stepMommyPersistentBehavior(dt) {
+                    const diffCfg = getDifficultyConfig();
+                    mommyRig.visible = true;
+                    mommy.animPhase += dt * (4.2 + (threatLevel / 100) * 5.2) * diffCfg.mommySpeedMult;
+
+                    const currentWp = mommy.patrolWaypoints[mommy.waypointIdx] || { x: 0, z: 0 };
+                    const distToWp = Math.hypot(currentWp.x - mommy.x, currentWp.z - mommy.z);
+                    if (distToWp < 2.2) {
+                        mommy.waypointIdx = (mommy.waypointIdx + 1) % mommy.patrolWaypoints.length;
+                    }
+
+                    const activeWp = mommy.patrolWaypoints[mommy.waypointIdx];
+                    const distToPlayer = Math.hypot(player.x - mommy.x, player.z - mommy.z);
+                    const isPursuing = threatLevel >= 32 || distToPlayer < 16.5;
+
+                    const targetX = isPursuing ? player.x : activeWp.x;
+                    const targetZ = isPursuing ? player.z : activeWp.z;
+
+                    const tRatio = threatLevel / 100;
+                    const moveSpeed = (isPursuing
+                        ? mommy.baseSpeed * (0.76 + tRatio * 0.95)
+                        : mommy.baseSpeed * 0.68) * diffCfg.mommySpeedMult;
+
+                    const toX = targetX - mommy.x;
+                    const toZ = targetZ - mommy.z;
+                    const distGoal = Math.hypot(toX, toZ) || 1;
+                    const stepX = (toX / distGoal) * moveSpeed * dt;
+                    const stepZ = (toZ / distGoal) * moveSpeed * dt;
+
+                    const prevX = mommy.x;
+                    const prevZ = mommy.z;
+                    moveEntity3D(mommy, stepX, stepZ);
+
+                    if (Math.hypot(mommy.x - prevX, mommy.z - prevZ) < 0.002 && !isPursuing) {
+                        mommy.waypointIdx = (mommy.waypointIdx + 1) % mommy.patrolWaypoints.length;
+                    }
+
+                    const groundBob = Math.abs(Math.sin(mommy.animPhase)) * 0.14;
+                    mommyRig.position.set(mommy.x, groundBob, mommy.z);
+
+                    const faceX = isPursuing ? player.x - mommy.x : activeWp.x - mommy.x;
+                    const faceZ = isPursuing ? player.z - mommy.z : activeWp.z - mommy.z;
+                    if (Math.hypot(faceX, faceZ) > 0.01) {
+                        mommyRig.rotation.y = Math.atan2(faceX, faceZ);
+                    }
+
+                    leftArmPivot.rotation.x = Math.sin(mommy.animPhase) * 0.62 - 0.35;
+                    rightArmPivot.rotation.x = -Math.sin(mommy.animPhase) * 0.62 - 0.35;
+                    leftLegMesh.rotation.x = Math.sin(mommy.animPhase) * 0.42;
+                    rightLegMesh.rotation.x = -Math.sin(mommy.animPhase) * 0.42;
+                }
+
+                const inputKeys = new Set();
+                const touchFlags = { fwd: false, back: false, left: false, right: false, sprint: false };
+                let isDraggingLook = false;
+                let lastPointerX = 0;
+                let lastPointerY = 0;
+
+                function raiseThreat(delta, reason = '') {
+                    const diffCfg = getDifficultyConfig();
+                    threatLevel = Math.min(100, threatLevel + delta * diffCfg.threatGainMult);
+                    if (reason) setObjective(reason, 'alert');
+                    if (threatLevel >= 100 && gameState === 'PLAYING') {
+                        endSession(false, 'أمسكت بك Mommy Long Legs!', 'ارتفع مستوى الخطر في المصنع إلى 100% وأمسكت بك Mommy وسط الخيوط.');
+                    }
+                }
+
+                function shakeScreen() {
+                    stageWrap.classList.remove('shake-fx');
+                    void stageWrap.offsetWidth;
+                    stageWrap.classList.add('shake-fx');
+                }
+
+                function collidesAny(nx, nz, radius) {
+                    if (nx - radius < -34.8 || nx + radius > 34.8 || nz - radius < -34.8 || nz + radius > 34.8) {
+                        const isExitOpening = nx + radius > 34.2 && Math.abs(nz) < 4.2 && collectedKeysCount() >= 4;
+                        if (!isExitOpening) return true;
+                    }
+                    for (const c of colliders) {
+                        if (nx + radius > c.minX && nx - radius < c.maxX && nz + radius > c.minZ && nz - radius < c.maxZ) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+
+                function moveEntity3D(ent, dx, dz) {
+                    if (!collidesAny(ent.x + dx, ent.z, ent.radius)) {
+                        ent.x += dx;
+                    }
+                    if (!collidesAny(ent.x, ent.z + dz, ent.radius)) {
+                        ent.z += dz;
+                    }
+                }
+
+                function getNearestStation() {
+                    let best = null;
+                    let minD = 4.6;
+                    for (const st of stations) {
+                        const d = Math.hypot(player.x - st.x, player.z - st.z);
+                        if (d < minD) {
+                            minD = d;
+                            best = st;
+                        }
+                    }
+                    return best;
+                }
+
+                /**
+                 * ============================================================================
+                 * 6. إطلاق الشعاع المزدوج (GrabPack Blue/Pink Beam) لقطع الخيوط وتفعيل المحطات
+                 * ============================================================================
+                 */
+                function fireGrabPackBeam() {
+                    if (gameState !== 'PLAYING') return;
+                    soundFx.unlock();
+                    soundFx.playBeamZap();
+                    player.beamTimer = 0.24;
+
+                    const forward = new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation).normalize();
+                    const origin = new THREE.Vector3(player.x, player.eyeHeight - 0.15, player.z);
+                    const maxReach = 11.5;
+
+                    let hitPoint = origin.clone().addScaledVector(forward, maxReach);
+
+                    for (const web of webObstacles) {
+                        if (web.cut) continue;
+                        const toWeb = new THREE.Vector3(web.x - origin.x, 1.4 - origin.y, web.z - origin.z);
+                        const proj = toWeb.dot(forward);
+                        if (proj > 0 && proj < maxReach) {
+                            const closest = origin.clone().addScaledVector(forward, proj);
+                            const distFromRay = Math.hypot(closest.x - web.x, closest.z - web.z);
+                            if (distFromRay < web.radius + 0.9) {
+                                web.cut = true;
+                                web.regrowTimer = 18;
+                                web.group.visible = false;
+                                hitPoint = new THREE.Vector3(web.x, 1.4, web.z);
+                                soundFx.playWebSnag(true);
+                                raiseThreat(3.5, 'قطعت خيط عنكبوت بشعاع GrabPack! اهتزت خيوط Mommy.');
+                                break;
+                            }
+                        }
+                    }
+
+                    const nearSt = getNearestStation();
+                    if (nearSt && !nearSt.unlocked) {
+                        hitPoint = new THREE.Vector3(nearSt.x, 2.0, nearSt.z);
+                        openChallenge(nearSt);
+                    }
+
+                    updateBeamVisual(hitPoint);
+                }
+
+                function updateBeamVisual(targetVec) {
+                    const leftStart = new THREE.Vector3();
+                    const rightStart = new THREE.Vector3();
+                    blueHand.getWorldPosition(leftStart);
+                    pinkHand.getWorldPosition(rightStart);
+
+                    const dL = leftStart.distanceTo(targetVec);
+                    blueBeamMesh.visible = true;
+                    blueBeamMesh.position.copy(leftStart);
+                    blueBeamMesh.lookAt(targetVec);
+                    blueBeamMesh.scale.set(1, 1, Math.max(0.1, dL));
+
+                    const dR = rightStart.distanceTo(targetVec);
+                    pinkBeamMesh.visible = true;
+                    pinkBeamMesh.position.copy(rightStart);
+                    pinkBeamMesh.lookAt(targetVec);
+                    pinkBeamMesh.scale.set(1, 1, Math.max(0.1, dR));
+                }
+
+                /**
+                 * ============================================================================
+                 * 7. التحديات المصغرة الـ 4 المستوحاة من Chapter 2 داخل الشاشة
+                 * ============================================================================
+                 */
+                let challengeHandles = [];
+
+                function clearChallengeHandles() {
+                    challengeHandles.forEach(h => {
+                        clearTimeout(h);
+                        clearInterval(h);
+                    });
+                    challengeHandles = [];
+                }
+
+                function closeChallengeModal() {
+                    clearChallengeHandles();
+                    challengeModal.classList.add('hidden');
+                    if (gameState === 'CHALLENGE') {
+                        gameState = 'PLAYING';
+                        lastTs = performance.now();
+                    }
+                }
+
+                document.getElementById('ch-close').addEventListener('click', closeChallengeModal);
+
+                function awardStationKey(station) {
+                    if (!station.unlocked) {
+                        station.unlocked = true;
+                        station.beaconMat.color.setHex(0x10b981);
+                        station.beaconMat.emissive.setHex(0x059669);
+                        soundFx.playKeyFanfare();
+
+                        const count = collectedKeysCount();
+                        refreshHud();
+                        if (count >= 4) {
+                            setObjective('جمعت المفاتيح الـ 4! توجّه الآن إلى بوابة الخروج المضيئة في الشرق!', 'gold');
+                        } else {
+                            setObjective(`تم الحصول على مفتاح (${station.title})! المتبقي: ${4 - count} مفاتيح.`, 'gold');
+                        }
+                    }
+
+                    const doneTimer = setTimeout(() => {
+                        closeChallengeModal();
+                    }, 650);
+                    challengeHandles.push(doneTimer);
+                }
+
+                function openChallenge(station) {
+                    if (gameState !== 'PLAYING' || station.unlocked) return;
+                    if (document.pointerLockElement === canvas) {
+                        document.exitPointerLock();
+                    }
+
+                    clearChallengeHandles();
+                    gameState = 'CHALLENGE';
+
+                    document.getElementById('ch-badge').textContent = station.badge;
+                    document.getElementById('ch-title').textContent = station.title;
+                    document.getElementById('ch-desc').textContent = station.desc;
+
+                    const stage = document.getElementById('ch-stage');
+                    const feedback = document.getElementById('ch-feedback');
+                    stage.innerHTML = '';
+                    feedback.textContent = '';
+                    challengeModal.classList.remove('hidden');
+
+                    if (station.id === 'musical_memory') {
+                        setupMusicalMemory(station, stage, feedback);
+                    } else if (station.id === 'whack_a_wuggy') {
+                        setupWhackWuggy(station, stage, feedback);
+                    } else if (station.id === 'statues') {
+                        setupStatuesLightGame(station, stage, feedback);
+                    } else if (station.id === 'web_relay') {
+                        setupWebRelay(station, stage, feedback);
+                    }
+                }
+
+                function setupMusicalMemory(station, stage, feedback) {
+                    const pads = [
+                        { idx: 0, name: 'وردي', freq: 392.0, cls: 'bg-pink-600' },
+                        { idx: 1, name: 'أزرق', freq: 440.0, cls: 'bg-sky-600' },
+                        { idx: 2, name: 'أصفر', freq: 523.25, cls: 'bg-amber-500' },
+                        { idx: 3, name: 'بنفسجي', freq: 659.25, cls: 'bg-purple-600' }
+                    ];
+                    const seq = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
+                    let cursorIdx = 0;
+                    let canClick = false;
+
+                    const grid = document.createElement('div');
+                    grid.className = 'grid grid-cols-2 gap-3 w-full max-w-[260px]';
+
+                    const buttons = pads.map(p => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = `${p.cls} h-24 rounded-2xl font-black text-white text-base shadow-lg transition cursor-pointer flex flex-col items-center justify-center gap-1`;
+                        btn.innerHTML = `<span class="text-2xl">🎵</span><span>${p.name}</span>`;
+                        btn.addEventListener('click', () => {
+                            if (!canClick) return;
+                            soundFx.playTone(p.freq, 0.22, 'triangle', 0.13);
+                            btn.classList.add('ring-4', 'ring-white', 'brightness-150', 'scale-105');
+                            const off = setTimeout(() => {
+                                btn.classList.remove('ring-4', 'ring-white', 'brightness-150', 'scale-105');
+                            }, 200);
+                            challengeHandles.push(off);
+
+                            if (seq[cursorIdx] === p.idx) {
+                                cursorIdx++;
+                                if (cursorIdx >= seq.length) {
+                                    canClick = false;
+                                    feedback.className = 'mt-4 text-center text-sm font-black text-emerald-300';
+                                    feedback.textContent = 'اكتمل اللحن بنجاح! المفتاح لك!';
+                                    awardStationKey(station);
+                                }
+                            } else {
+                                canClick = false;
+                                soundFx.playTone(135, 0.24, 'sawtooth', 0.13);
+                                raiseThreat(6, 'أخطأت في نغمة Musical Memory وارتفع خطر Mommy!');
+                                feedback.className = 'mt-4 text-center text-sm font-black text-rose-400';
+                                feedback.textContent = 'نغمة خاطئة! إعادة النمط...';
+                                const rep = setTimeout(() => playSeq(), 850);
+                                challengeHandles.push(rep);
+                            }
+                        });
+                        grid.appendChild(btn);
+                        return btn;
+                    });
+
+                    stage.appendChild(grid);
+
+                    function playSeq() {
+                        canClick = false;
+                        cursorIdx = 0;
+                        feedback.className = 'mt-4 text-center text-xs font-extrabold text-pink-200';
+                        feedback.textContent = 'راقب التسلسل الموسيقي...';
+
+                        seq.forEach((padIdx, step) => {
+                            const t1 = setTimeout(() => {
+                                soundFx.playTone(pads[padIdx].freq, 0.25, 'sine', 0.13);
+                                buttons[padIdx].classList.add('ring-4', 'ring-white', 'brightness-150', 'scale-105');
+                                const t2 = setTimeout(() => {
+                                    buttons[padIdx].classList.remove('ring-4', 'ring-white', 'brightness-150', 'scale-105');
+                                    if (step === seq.length - 1) {
+                                        canClick = true;
+                                        feedback.textContent = 'أعد التسلسل الآن!';
+                                    }
+                                }, 320);
+                                challengeHandles.push(t2);
+                            }, step * 500 + 250);
+                            challengeHandles.push(t1);
+                        });
+                    }
+
+                    playSeq();
+                }
+
+                function setupWhackWuggy(station, stage, feedback) {
+                    let scoreHits = 0;
+                    const target = 5;
+                    let activeSlot = -1;
+
+                    feedback.className = 'mt-4 text-center text-xs font-extrabold text-sky-300';
+                    feedback.textContent = `الإصابات: 0 / ${target}`;
+
+                    const grid = document.createElement('div');
+                    grid.className = 'grid grid-cols-3 gap-3 w-full max-w-[285px]';
+
+                    const slots = [];
+                    for (let i = 0; i < 6; i++) {
+                        const slot = document.createElement('button');
+                        slot.type = 'button';
+                        slot.className = 'h-20 rounded-2xl bg-slate-900/90 border-2 border-slate-700 flex items-center justify-center text-3xl transition cursor-pointer';
+                        slot.textContent = '🕳️';
+                        slot.addEventListener('click', () => {
+                            if (activeSlot === i) {
+                                scoreHits++;
+                                activeSlot = -1;
+                                soundFx.playTone(640, 0.14, 'square', 0.08);
+                                slot.textContent = '⚡';
+                                slot.className = 'h-20 rounded-2xl bg-sky-500/25 border-2 border-sky-400 flex items-center justify-center text-3xl transition';
+                                feedback.textContent = `الإصابات: ${scoreHits} / ${target}`;
+                                if (scoreHits >= target) {
+                                    clearChallengeHandles();
+                                    feedback.className = 'mt-4 text-center text-sm font-black text-emerald-300';
+                                    feedback.textContent = 'تم الإمساك بـ Wuggy! المفتاح مفتوح!';
+                                    awardStationKey(station);
+                                }
+                            }
+                        });
+                        grid.appendChild(slot);
+                        slots.push(slot);
+                    }
+                    stage.appendChild(grid);
+
+                    const iv = setInterval(() => {
+                        if (scoreHits >= target) return;
+                        slots.forEach(s => {
+                            s.textContent = '🕳️';
+                            s.className = 'h-20 rounded-2xl bg-slate-900/90 border-2 border-slate-700 flex items-center justify-center text-3xl transition cursor-pointer';
+                        });
+                        activeSlot = Math.floor(Math.random() * 6);
+                        slots[activeSlot].textContent = '🧸';
+                        slots[activeSlot].className = 'h-20 rounded-2xl bg-sky-600/35 border-2 border-sky-300 scale-105 flex items-center justify-center text-3xl transition cursor-pointer';
+                    }, 670);
+                    challengeHandles.push(iv);
+                }
+
+                function setupStatuesLightGame(station, stage, feedback) {
+                    let steps = 0;
+                    const goal = 5;
+                    let greenLight = true;
+
+                    const wrap = document.createElement('div');
+                    wrap.className = 'flex flex-col items-center gap-3 w-full max-w-xs';
+
+                    const lamp = document.createElement('div');
+                    lamp.className = 'px-5 py-2 rounded-full font-black text-sm bg-emerald-500/25 border-2 border-emerald-400 text-emerald-200';
+                    lamp.textContent = '🟢 ضوء أخضر — تحرّك الآن!';
+
+                    const stepBtn = document.createElement('button');
+                    stepBtn.type = 'button';
+                    stepBtn.className = 'neon-btn w-full py-3.5 rounded-2xl text-white font-black text-base cursor-pointer';
+                    stepBtn.textContent = 'خطوة للأمام 👣';
+
+                    feedback.className = 'mt-3 text-center text-xs font-extrabold text-purple-200';
+                    feedback.textContent = `التقدم: ${steps} / ${goal}`;
+
+                    stepBtn.addEventListener('click', () => {
+                        if (!greenLight) {
+                            steps = 0;
+                            soundFx.playTone(130, 0.25, 'sawtooth', 0.14);
+                            raiseThreat(7, 'تحركت أثناء الضوء الأحمر في Statues وارتفع خطر Mommy!');
+                            feedback.className = 'mt-3 text-center text-sm font-black text-rose-400';
+                            feedback.textContent = 'ضوء أحمر! تم تصفير التقدم';
+                            return;
+                        }
+                        steps++;
+                        soundFx.playTone(480 + steps * 75, 0.14, 'triangle', 0.11);
+                        feedback.className = 'mt-3 text-center text-xs font-extrabold text-purple-200';
+                        feedback.textContent = `التقدم: ${steps} / ${goal}`;
+                        if (steps >= goal) {
+                            clearChallengeHandles();
+                            feedback.className = 'mt-3 text-center text-sm font-black text-emerald-300';
+                            feedback.textContent = 'اجتزت لعبة Statues بنجاح!';
+                            awardStationKey(station);
+                        }
+                    });
+
+                    const toggleIv = setInterval(() => {
+                        greenLight = !greenLight;
+                        if (greenLight) {
+                            lamp.className = 'px-5 py-2 rounded-full font-black text-sm bg-emerald-500/25 border-2 border-emerald-400 text-emerald-200';
+                            lamp.textContent = '🟢 ضوء أخضر — تحرّك الآن!';
+                        } else {
+                            lamp.className = 'px-5 py-2 rounded-full font-black text-sm bg-rose-600/30 border-2 border-rose-400 text-rose-200';
+                            lamp.textContent = '🔴 ضوء أحمر — توقّف فوراً!';
+                        }
+                    }, 950);
+
+                    challengeHandles.push(toggleIv);
+                    wrap.append(lamp, stepBtn);
+                    stage.appendChild(wrap);
+                }
+
+                function setupWebRelay(station, stage, feedback) {
+                    let locked = 0;
+                    const goal = 4;
+                    let pos = 8;
+                    let dir = 1;
+
+                    feedback.className = 'mt-4 text-center text-xs font-extrabold text-amber-300';
+                    feedback.textContent = `النبضات: ${locked} / ${goal}`;
+
+                    const wrap = document.createElement('div');
+                    wrap.className = 'w-full max-w-xs flex flex-col items-center gap-4';
+
+                    const bar = document.createElement('div');
+                    bar.className = 'relative w-full h-10 rounded-full bg-slate-900 border border-slate-700 overflow-hidden';
+
+                    const zone = document.createElement('div');
+                    zone.className = 'absolute top-0 bottom-0 left-[36%] w-[28%] bg-amber-400/35 border-x-2 border-amber-300';
+
+                    const marker = document.createElement('div');
+                    marker.className = 'absolute top-0.5 bottom-0.5 w-3 rounded-full bg-pink-400 shadow-[0_0_12px_#f472b6]';
+                    marker.style.left = `${pos}%`;
+
+                    bar.append(zone, marker);
+
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'neon-btn w-full py-3 rounded-2xl text-white font-black text-base cursor-pointer';
+                    btn.textContent = 'ثبّت النبضة ⚡';
+
+                    btn.addEventListener('click', () => {
+                        if (pos >= 35 && pos <= 65) {
+                            locked++;
+                            soundFx.playTone(700 + locked * 85, 0.16, 'sine', 0.12);
+                            feedback.textContent = `النبضات: ${locked} / ${goal}`;
+                            if (locked >= goal) {
+                                clearChallengeHandles();
+                                feedback.className = 'mt-4 text-center text-sm font-black text-emerald-300';
+                                feedback.textContent = 'اكتملت محاذاة شبكة الخيوط! المفتاح الرابع معك!';
+                                awardStationKey(station);
+                            }
+                        } else {
+                            soundFx.playTone(140, 0.22, 'sawtooth', 0.12);
+                            raiseThreat(6, 'نبضة خاطئة في Web Relay جذبت انتباه Mommy!');
+                            feedback.className = 'mt-4 text-center text-sm font-black text-rose-400';
+                            feedback.textContent = 'خارج النطاق!';
+                        }
+                    });
+
+                    const loop = setInterval(() => {
+                        pos += dir * 2.45;
+                        if (pos >= 95) { pos = 95; dir = -1; }
+                        else if (pos <= 3) { pos = 3; dir = 1; }
+                        marker.style.left = `${pos}%`;
+                    }, 16);
+
+                    challengeHandles.push(loop);
+                    wrap.append(bar, btn);
+                    stage.appendChild(wrap);
+                }
+
+                /**
+                 * ============================================================================
+                 * 8. إدارة الجلسة، الإيقاف المؤقت، التحكم بالماوس/الكيبورد/اللمس
+                 * ============================================================================
+                 */
+                function startFirstPersonSession() {
+                    soundFx.unlock();
+                    clearChallengeHandles();
+
+                    titleOverlay.classList.add('hidden');
+                    pauseOverlay.classList.add('hidden');
+                    settingsOverlay.classList.add('hidden');
+                    gameoverOverlay.classList.add('hidden');
+                    challengeModal.classList.add('hidden');
+
+                    buildWebs();
+                    buildStations();
+
+                    player.x = 0;
+                    player.z = 29;
+                    player.yaw = 0;
+                    player.pitch = 0;
+                    player.walkPhase = 0;
+                    player.slowTimer = 0;
+                    player.snagCooldown = 0;
+                    player.beamTimer = 0;
+                    player.stamina = 100;
+                    player.restCooldown = 0;
+                    player.needsRechargeThreshold = false;
+
+                    mommy.x = -18;
+                    mommy.z = -18;
+                    mommy.animPhase = 0;
+                    mommy.waypointIdx = 0;
+                    mommyRig.visible = true;
+                    mommyRig.position.set(mommy.x, 0, mommy.z);
+
+                    threatLevel = 15;
+                    elapsedTime = 0;
+                    lastTs = performance.now();
+                    gameState = 'PLAYING';
+
+                    camera.position.set(player.x, player.eyeHeight, player.z);
+                    camera.rotation.set(0, 0, 0);
+
+                    syncDifficultyUI();
+                    updateStaminaHud();
+                    refreshHud(40);
+                    setObjective(`المستوى: ${getDifficultyConfig().label} — اجمع 4 مفاتيح ثم افتح بوابة الخروج في الشرق!`);
+
+                    if (canvas.requestPointerLock) {
+                        try {
+                            const p = canvas.requestPointerLock();
+                            if (p && typeof p.catch === 'function') p.catch(() => {});
+                        } catch (_) {}
+                    }
+                }
+
+                function togglePauseGame(forcePause = null) {
+                    if (gameState === 'PLAYING' && forcePause !== false) {
+                        gameState = 'PAUSED';
+                        pauseOverlay.classList.remove('hidden');
+                        if (document.pointerLockElement === canvas) {
+                            document.exitPointerLock();
+                        }
+                    } else if (gameState === 'PAUSED' && forcePause !== true) {
+                        gameState = 'PLAYING';
+                        pauseOverlay.classList.add('hidden');
+                        lastTs = performance.now();
+                    }
+                }
+
+                function endSession(won, heading, desc) {
+                    if (gameState === 'ENDED') return;
+                    clearChallengeHandles();
+                    challengeModal.classList.add('hidden');
+                    pauseOverlay.classList.add('hidden');
+                    gameState = 'ENDED';
+
+                    if (document.pointerLockElement === canvas) {
+                        document.exitPointerLock();
+                    }
+
+                    if (won) {
+                        soundFx.playWinSound();
+                    } else {
+                        soundFx.playCaughtSound();
+                        shakeScreen();
+                    }
+
+                    threatVignetteEl.style.opacity = '0';
+                    document.getElementById('end-badge-icon').textContent = won ? '🏆' : '🕸️';
+                    document.getElementById('end-heading').textContent = heading;
+                    document.getElementById('end-heading').className = won
+                        ? 'text-3xl font-black text-emerald-300 mb-1.5'
+                        : 'text-3xl font-black text-rose-400 mb-1.5';
+                    document.getElementById('end-desc').textContent = desc;
+                    document.getElementById('end-stat-keys').textContent = `${collectedKeysCount()} / 4`;
+                    document.getElementById('end-stat-time').textContent = formatClock(elapsedTime);
+                    document.getElementById('end-stat-threat').textContent = `${Math.round(threatLevel)}%`;
+                    gameoverOverlay.classList.remove('hidden');
+                }
+
+                document.getElementById('btn-start-fp').addEventListener('click', startFirstPersonSession);
+                document.getElementById('btn-end-retry').addEventListener('click', startFirstPersonSession);
+                document.getElementById('btn-restart-top').addEventListener('click', startFirstPersonSession);
+                document.getElementById('btn-pause-restart').addEventListener('click', startFirstPersonSession);
+                document.getElementById('btn-pause').addEventListener('click', () => togglePauseGame());
+                document.getElementById('btn-resume').addEventListener('click', () => togglePauseGame(false));
+
+                const soundBtn = document.getElementById('btn-sound');
+                soundBtn.addEventListener('click', () => {
+                    const active = soundFx.toggle();
+                    soundBtn.textContent = active ? '🔊' : '🔇';
+                });
+
+                window.addEventListener('keydown', (e) => {
+                    soundFx.unlock();
+                    const k = e.key.toLowerCase();
+
+                    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
+                        e.preventDefault();
+                    }
+
+                    if (gameState === 'CHALLENGE') {
+                        if (k === 'escape') closeChallengeModal();
+                        return;
+                    }
+
+                    if (!settingsOverlay.classList.contains('hidden')) {
+                        if (k === 'escape') closeSettingsMenu();
+                        return;
+                    }
+
+                    if (k === 'escape' || k === 'p') {
+                        if (gameState === 'PLAYING' || gameState === 'PAUSED') {
+                            togglePauseGame();
+                        }
+                        return;
+                    }
+
+                    inputKeys.add(k);
+
+                    if (k === 'e' || k === 'ع') {
+                        const st = getNearestStation();
+                        if (st && !st.unlocked) {
+                            openChallenge(st);
+                        }
+                    } else if (k === 'f' || k === 'ف' || k === ' ') {
+                        fireGrabPackBeam();
+                    }
+                });
+
+                window.addEventListener('keyup', (e) => {
+                    inputKeys.delete(e.key.toLowerCase());
+                });
+
+                function applyLookDelta(dx, dy) {
+                    if (gameState !== 'PLAYING') return;
+                    const sens = 0.0024;
+                    player.yaw -= dx * sens;
+                    player.pitch -= dy * sens;
+                    const maxPitch = Math.PI * 0.44;
+                    player.pitch = Math.max(-maxPitch, Math.min(maxPitch, player.pitch));
+                }
+
+                canvas.addEventListener('pointerdown', (e) => {
+                    soundFx.unlock();
+                    if (gameState !== 'PLAYING') return;
+                    isDraggingLook = true;
+                    lastPointerX = e.clientX;
+                    lastPointerY = e.clientY;
+
+                    if (e.button === 0 && !e.target.closest('button')) {
+                        fireGrabPackBeam();
+                    }
+                });
+
+                window.addEventListener('pointermove', (e) => {
+                    if (gameState !== 'PLAYING') return;
+                    if (document.pointerLockElement === canvas) {
+                        applyLookDelta(e.movementX || 0, e.movementY || 0);
+                    } else if (isDraggingLook) {
+                        const dx = e.clientX - lastPointerX;
+                        const dy = e.clientY - lastPointerY;
+                        lastPointerX = e.clientX;
+                        lastPointerY = e.clientY;
+                        applyLookDelta(dx, dy);
+                    }
+                }, { passive: true });
+
+                window.addEventListener('pointerup', () => {
+                    isDraggingLook = false;
+                });
+
+                function hookTouchBtn(id, flagName) {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    el.addEventListener('pointerdown', (e) => {
+                        e.preventDefault();
+                        soundFx.unlock();
+                        touchFlags[flagName] = true;
+                        el.classList.add('active');
+                    });
+                    const clear = () => {
+                        touchFlags[flagName] = false;
+                        el.classList.remove('active');
+                    };
+                    el.addEventListener('pointerup', clear);
+                    el.addEventListener('pointerleave', clear);
+                    el.addEventListener('pointercancel', clear);
+                }
+
+                hookTouchBtn('touch-fwd', 'fwd');
+                hookTouchBtn('touch-back', 'back');
+                hookTouchBtn('touch-left', 'left');
+                hookTouchBtn('touch-right', 'right');
+                hookTouchBtn('touch-sprint', 'sprint');
+
+                document.getElementById('touch-beam').addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    fireGrabPackBeam();
+                });
+
+                document.getElementById('touch-act').addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    const st = getNearestStation();
+                    if (st && !st.unlocked) openChallenge(st);
+                });
+
+                /**
+                 * ============================================================================
+                 * 9. تحديث المحاكاة ثلاثية الأبعاد وحلقة العرض الرئيسية
+                 * ============================================================================
+                 */
+                function updateSceneSimulation(dt) {
+                    const diffCfg = getDifficultyConfig();
+
+                    stations.forEach((st, idx) => {
+                        st.crystal.rotation.y += dt * 1.8;
+                        st.crystal.position.y = 2.0 + Math.sin(elapsedTime * 2.5 + idx) * 0.16;
+                    });
+                    hubCore.rotation.y += dt * 0.8;
+                    hubCore.rotation.x += dt * 0.4;
+
+                    if (dustParticles.visible) {
+                        dustParticles.rotation.y += dt * 0.035;
+                    }
+
+                    warningBeacons.forEach((b, i) => {
+                        b.pt.intensity = b.baseIntensity + Math.sin(elapsedTime * 5 + i * 1.4) * 0.55;
+                    });
+
+                    if (gameState !== 'PAUSED' && gameState !== 'ENDED') {
+                        stepMommyPersistentBehavior(dt);
+                    }
+
+                    if (gameState !== 'PLAYING') {
+                        interactPromptEl.classList.add('hidden');
+                        return;
+                    }
+
+                    elapsedTime += dt;
+
+                    let forwardInput = 0;
+                    let strafeInput = 0;
+                    if (inputKeys.has('w') || inputKeys.has('arrowup') || inputKeys.has('ص') || touchFlags.fwd) forwardInput += 1;
+                    if (inputKeys.has('s') || inputKeys.has('arrowdown') || inputKeys.has('س') || touchFlags.back) forwardInput -= 1;
+                    if (inputKeys.has('d') || inputKeys.has('arrowright') || inputKeys.has('ي') || touchFlags.right) strafeInput += 1;
+                    if (inputKeys.has('a') || inputKeys.has('arrowleft') || inputKeys.has('ش') || touchFlags.left) strafeInput -= 1;
+
+                    const isMoving = forwardInput !== 0 || strafeInput !== 0;
+                    const wantsSprint = (inputKeys.has('shift') || touchFlags.sprint) && isMoving && player.slowTimer <= 0;
+
+                    // إدارة شريط الطاقة (Stamina) واستراحة الثانية الواحدة وإعادة الشحن حسب الصعوبة
+                    let isSprinting = false;
+                    if (player.restCooldown > 0) {
+                        player.restCooldown = Math.max(0, player.restCooldown - dt);
+                    } else if (wantsSprint && !player.needsRechargeThreshold && player.stamina > 0) {
+                        isSprinting = true;
+                        player.stamina = Math.max(0, player.stamina - diffCfg.staminaDrainPerSec * dt);
+                        if (player.stamina <= 0) {
+                            player.stamina = 0;
+                            player.restCooldown = 1.0;
+                            player.needsRechargeThreshold = true;
+                            soundFx.playExhaustedBreath();
+                            setObjective('نفدت طاقتك! استراحة إجبارية لمدة ثانية واحدة ثم يعاد الشحن أثناء المشي.', 'alert');
+                        }
+                    } else {
+                        const rechargeRate = isMoving ? diffCfg.staminaWalkRecharge : diffCfg.staminaIdleRecharge;
+                        player.stamina = Math.min(100, player.stamina + rechargeRate * dt);
+                        if (player.needsRechargeThreshold && player.stamina >= 35) {
+                            player.needsRechargeThreshold = false;
+                        }
+                    }
+
+                    updateStaminaHud();
+
+                    const baseSpeed = isSprinting ? 9.1 : (player.restCooldown > 0 ? 4.3 : 5.7);
+                    const speedMult = player.slowTimer > 0 ? 0.45 : 1.0;
+
+                    if (isMoving) {
+                        const len = Math.hypot(forwardInput, strafeInput);
+                        const f = forwardInput / len;
+                        const r = strafeInput / len;
+
+                        const fwdX = -Math.sin(player.yaw);
+                        const fwdZ = -Math.cos(player.yaw);
+                        const rightX = Math.cos(player.yaw);
+                        const rightZ = -Math.sin(player.yaw);
+
+                        const moveX = (fwdX * f + rightX * r) * baseSpeed * speedMult * dt;
+                        const moveZ = (fwdZ * f + rightZ * r) * baseSpeed * speedMult * dt;
+                        moveEntity3D(player, moveX, moveZ);
+
+                        player.walkPhase += dt * (isSprinting ? 15.0 : 10.2);
+                    } else {
+                        player.walkPhase *= 0.85;
+                    }
+
+                    if (player.slowTimer > 0) player.slowTimer = Math.max(0, player.slowTimer - dt);
+                    if (player.snagCooldown > 0) player.snagCooldown = Math.max(0, player.snagCooldown - dt);
+
+                    for (const web of webObstacles) {
+                        if (web.cut) {
+                            web.regrowTimer -= dt;
+                            if (web.regrowTimer <= 0) {
+                                web.cut = false;
+                                web.group.visible = true;
+                            }
+                            continue;
+                        }
+                        const d = Math.hypot(player.x - web.x, player.z - web.z);
+                        if (d < web.radius + player.radius * 0.65) {
+                            player.slowTimer = 1.5;
+                            if (player.snagCooldown <= 0) {
+                                player.snagCooldown = 1.6;
+                                soundFx.playWebSnag(false);
+                                raiseThreat(diffCfg.webSnagThreat, 'علقت في خيط عنكبوت! استخدم [F] لقطع الخيوط بسرعة.');
+                            }
+                        }
+                    }
+
+                    const threatRate = (1.15 + collectedKeysCount() * 0.55) * diffCfg.threatGainMult;
+                    threatLevel = Math.min(100, threatLevel + threatRate * dt);
+
+                    const bobY = Math.sin(player.walkPhase) * (forwardInput !== 0 || strafeInput !== 0 ? 0.065 : 0.01);
+                    const bobX = Math.cos(player.walkPhase * 0.5) * (forwardInput !== 0 || strafeInput !== 0 ? 0.04 : 0.0);
+
+                    camera.position.set(player.x + bobX, player.eyeHeight + bobY, player.z);
+                    camera.rotation.y = player.yaw;
+                    camera.rotation.x = player.pitch;
+
+                    grabPackGroup.position.y = -0.34 + Math.sin(player.walkPhase * 2) * 0.018;
+                    if (player.beamTimer > 0) {
+                        player.beamTimer = Math.max(0, player.beamTimer - dt);
+                        if (player.beamTimer === 0) {
+                            blueBeamMesh.visible = false;
+                            pinkBeamMesh.visible = false;
+                        }
+                    }
+
+                    const nearStation = getNearestStation();
+                    if (nearStation && !nearStation.unlocked) {
+                        interactPromptEl.textContent = `اضغط [E] لبدء تحدي ${nearStation.title}`;
+                        interactPromptEl.classList.remove('hidden');
+                        crosshairEl.classList.add('ready');
+                    } else {
+                        interactPromptEl.classList.add('hidden');
+                        crosshairEl.classList.remove('ready');
+                    }
+
+                    const distToMommy = Math.hypot(player.x - mommy.x, player.z - mommy.z);
+                    if (distToMommy < player.radius + mommy.radius + 0.85 && threatLevel >= 35) {
+                        endSession(false, 'أمسكت بك Mommy Long Legs!', 'امتدت أذرع Mommy الوردية الطويلة في الممر وأمسكت بك قبل هروبك.');
+                        return;
+                    }
+
+                    if (collectedKeysCount() >= 4 && player.x > 33.6 && Math.abs(player.z) < 4.5) {
+                        endSession(true, 'هربت من المصنع بنجاح!', `فتحت بوابة الهروب بالمفاتيح الـ 4 ونجوت من Mommy Long Legs خلال ${formatClock(elapsedTime)}!`);
+                        return;
+                    }
+
+                    refreshHud(distToMommy);
+                    soundFx.updateProximityHeartbeat(threatLevel, distToMommy, true);
+                }
+
+                function renderLoop(now) {
+                    requestAnimationFrame(renderLoop);
+
+                    const minFrameInterval = 1000 / perfSettings.targetFps;
+                    const elapsedSinceRender = now - lastRenderTimestamp;
+                    if (elapsedSinceRender < minFrameInterval * 0.94) {
+                        return;
+                    }
+                    lastRenderTimestamp = now - (elapsedSinceRender % minFrameInterval);
+
+                    fpsFramesCount++;
+                    if (now - fpsSampleStart >= 500) {
+                        liveFps = (fpsFramesCount * 1000) / (now - fpsSampleStart);
+                        fpsFramesCount = 0;
+                        fpsSampleStart = now;
+                        const readout = document.getElementById('hud-fps-readout');
+                        if (readout) {
+                            const shownFps = Math.min(perfSettings.targetFps, Math.max(1, Math.round(liveFps)));
+                            readout.textContent = `${shownFps}/${perfSettings.targetFps} FPS • ${QUALITY_LABELS[perfSettings.quality]}`;
+                        }
+                    }
+
+                    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+                    lastTs = now;
+
+                    updateSceneSimulation(dt);
+                    renderer.render(scene, camera);
+                }
+
+                window.addEventListener('resize', () => {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    updateRendererResolution();
+                });
+
+                buildWebs();
+                buildStations();
+                syncDifficultyUI();
+                applyGraphicsSettings();
+                updateStaminaHud();
+                mommyRig.position.set(mommy.x, 0, mommy.z);
+                camera.position.set(player.x, player.eyeHeight, player.z);
+                refreshHud(40);
+                requestAnimationFrame(renderLoop);
+            } catch (err) {
+                console.error(err);
+                showEngineWarning('حدث خطأ أثناء تهيئة اللعبة: ' + (err && err.message ? err.message : err));
+            }
+        });
+    </script>
+</body>
+</html>
